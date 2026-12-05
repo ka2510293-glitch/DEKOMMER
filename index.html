@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>3D PvE Tactical Shooter v4 - Realistic Field</title>
+<title>3D PvE Tactical Shooter v5 - Realistic & Weapon Select</title>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body {
@@ -14,31 +14,49 @@
 
   /* HUD */
   #ui {
-    position: absolute; top: 14px; left: 14px; color: #fff; pointer-events: none;
+    position: absolute; top: 12px; left: 12px; color: #fff; pointer-events: none;
     text-shadow: 0 2px 4px rgba(0,0,0,0.85); z-index: 10;
   }
-  .stat-row { display: flex; flex-wrap: wrap; gap: 12px; font-size: 15px; font-weight: bold; margin-bottom: 6px; }
-  .bar-wrap { width: 190px; height: 12px; background: rgba(255,255,255,0.14); border-radius: 6px; overflow: hidden; border: 1px solid rgba(255,255,255,0.3); margin-bottom: 5px; }
+  .stat-row { display: flex; flex-wrap: wrap; gap: 10px; font-size: 14px; font-weight: bold; margin-bottom: 5px; }
+  .bar-wrap { width: 175px; height: 11px; background: rgba(255,255,255,0.14); border-radius: 6px; overflow: hidden; border: 1px solid rgba(255,255,255,0.3); margin-bottom: 4px; }
   #hp-bar { width: 100%; height: 100%; background: linear-gradient(90deg, #ef4444, #22c55e); transition: width 0.12s; }
-  .stamina-wrap { width: 140px; height: 6px; background: rgba(255,255,255,0.12); border-radius: 3px; overflow: hidden; border: 1px solid rgba(255,255,255,0.2); }
+  .stamina-wrap { width: 130px; height: 6px; background: rgba(255,255,255,0.12); border-radius: 3px; overflow: hidden; border: 1px solid rgba(255,255,255,0.2); }
   #stamina-bar { width: 100%; height: 100%; background: #38bdf8; transition: width 0.08s; }
 
   /* 2Dミニマップ */
   #minimap-wrap {
-    margin-top: 10px; width: 128px; height: 128px; border-radius: 50%;
+    margin-top: 8px; width: 116px; height: 116px; border-radius: 50%;
     background: rgba(9, 13, 22, 0.82); border: 2px solid rgba(56, 189, 248, 0.55);
     box-shadow: 0 0 14px rgba(0, 0, 0, 0.85), inset 0 0 12px rgba(56, 189, 248, 0.15);
     overflow: hidden; position: relative;
   }
   #minimap { display: block; width: 100%; height: 100%; }
 
+  /* 武器HUD＆武器選択スロット（スマホタップ対応） */
   #weapon-ui {
-    position: absolute; top: 14px; right: 14px; color: #fff; text-align: right;
-    pointer-events: none; text-shadow: 0 2px 4px rgba(0,0,0,0.85); z-index: 10;
+    position: absolute; top: 12px; right: 12px; color: #fff; text-align: right;
+    text-shadow: 0 2px 4px rgba(0,0,0,0.85); z-index: 25; pointer-events: auto;
   }
-  #weapon-name { font-size: 13px; letter-spacing: 1px; color: #94a3b8; font-weight: bold; }
-  #ammo-count { font-size: 26px; font-weight: bold; color: #38bdf8; }
-  #status-msg { font-size: 13px; color: #fbbf24; min-height: 18px; font-weight: bold; }
+  #weapon-name { font-size: 12px; letter-spacing: 1px; color: #cbd5e1; font-weight: bold; pointer-events: none; }
+  #ammo-count { font-size: 24px; font-weight: bold; color: #38bdf8; pointer-events: none; line-height: 1.1; }
+  #status-msg { font-size: 12px; color: #fbbf24; min-height: 16px; font-weight: bold; pointer-events: none; }
+
+  #weapon-slots {
+    display: flex; gap: 6px; justify-content: flex-end; margin-top: 6px;
+  }
+  .w-slot {
+    padding: 6px 9px; border-radius: 8px; background: rgba(15, 23, 42, 0.78);
+    border: 1.5px solid rgba(148, 163, 184, 0.35); color: #94a3b8;
+    font-size: 11px; font-weight: 800; cursor: pointer; backdrop-filter: blur(4px);
+    transition: all 0.12s; text-align: center; min-width: 44px;
+  }
+  .w-slot.active {
+    color: #fff; background: rgba(30, 41, 59, 0.95);
+    border-color: var(--w-color, #38bdf8);
+    box-shadow: 0 0 10px var(--w-glow, rgba(56, 189, 248, 0.5));
+    transform: translateY(-1px);
+  }
+  .w-slot span { display: block; font-size: 9px; opacity: 0.8; font-weight: normal; }
 
   #wave-banner {
     position: absolute; top: 22%; left: 50%; transform: translate(-50%, -50%);
@@ -96,7 +114,7 @@
 
   /* モバイル・タブレット用タッチUI */
   #touch-controls { display: none; position: absolute; inset: 0; pointer-events: none; z-index: 20; }
-  #joy-zone { position: absolute; bottom: 24px; left: 24px; width: 128px; height: 128px; pointer-events: auto; }
+  #joy-zone { position: absolute; bottom: 22px; left: 22px; width: 128px; height: 128px; pointer-events: auto; }
   #joy-base {
     width: 100%; height: 100%; border-radius: 50%; background: rgba(255, 255, 255, 0.12);
     border: 2px solid rgba(255, 255, 255, 0.25); position: relative;
@@ -113,11 +131,11 @@
     backdrop-filter: blur(2px);
   }
   .touch-btn:active { background: rgba(56, 189, 248, 0.5); transform: scale(0.94); }
-  #btn-fire { bottom: 32px; right: 26px; width: 82px; height: 82px; font-size: 15px; background: rgba(239, 68, 68, 0.38); border-color: rgba(239, 68, 68, 0.75); }
-  #btn-jump { bottom: 126px; right: 32px; width: 56px; height: 56px; font-size: 12px; }
-  #btn-dash { bottom: 126px; right: 98px; width: 56px; height: 56px; font-size: 12px; background: rgba(56, 189, 248, 0.25); }
-  #btn-reload { bottom: 36px; right: 122px; width: 56px; height: 56px; font-size: 11px; }
-  #btn-swap { bottom: 36px; right: 188px; width: 56px; height: 56px; font-size: 11px; background: rgba(250, 204, 21, 0.25); }
+  #btn-fire { bottom: 28px; right: 22px; width: 82px; height: 82px; font-size: 15px; background: rgba(239, 68, 68, 0.38); border-color: rgba(239, 68, 68, 0.75); }
+  #btn-jump { bottom: 120px; right: 28px; width: 54px; height: 54px; font-size: 12px; }
+  #btn-dash { bottom: 120px; right: 92px; width: 54px; height: 54px; font-size: 12px; background: rgba(56, 189, 248, 0.25); }
+  #btn-reload { bottom: 32px; right: 116px; width: 54px; height: 54px; font-size: 11px; }
+  #btn-swap { bottom: 32px; right: 180px; width: 54px; height: 54px; font-size: 11px; background: rgba(250, 204, 21, 0.25); }
 </style>
 </head>
 <body>
@@ -140,6 +158,12 @@
   <div id="weapon-name">[1] ASSAULT RIFLE</div>
   <div id="ammo-count">30 / 30</div>
   <div id="status-msg"></div>
+  <div id="weapon-slots">
+    <div class="w-slot active" data-weapon="rifle" style="--w-color:#38bdf8; --w-glow:rgba(56,189,248,0.5);">AR<span>[1]</span></div>
+    <div class="w-slot" data-weapon="shotgun" style="--w-color:#facc15; --w-glow:rgba(250,204,21,0.5);">SG<span>[2]</span></div>
+    <div class="w-slot" data-weapon="smg" style="--w-color:#4ade80; --w-glow:rgba(74,222,128,0.5);">SMG<span>[3]</span></div>
+    <div class="w-slot" data-weapon="sniper" style="--w-color:#c084fc; --w-glow:rgba(192,132,252,0.5);">SR<span>[4]</span></div>
+  </div>
 </div>
 
 <div id="crosshair"></div>
@@ -158,10 +182,10 @@
 </div>
 
 <div id="overlay">
-  <h1 id="title">3D PVE TACTICAL v4</h1>
-  <p id="desc">リアルな戦術訓練施設でエンドレスウェーブを攻略せよ</p>
-  <p style="font-size: 13px; color: #fde047;">赤: 突撃 / 黄: 遠距離 / 紫: 重装 / 赤紫: ボス / 橙■: 爆発樽 / 緑・水色◆: アイテム</p>
-  <p id="controls-hint" style="font-size: 13px; color: #94a3b8;">PC: WASD移動 / SHIFTダッシュ / SPACEジャンプ / 1・2武器切替 / Rリロード / 左クリック射撃</p>
+  <h1 id="title">3D PVE TACTICAL v5</h1>
+  <p id="desc">4種のタクティカル武器を使い分け、エンドレスウェーブを攻略せよ</p>
+  <p style="font-size: 13px; color: #fde047;">AR: 万能 / SG: 散弾 / SMG: 高速連射 / SR: 貫通高威力スナイパー</p>
+  <p id="controls-hint" style="font-size: 13px; color: #94a3b8;">PC: WASD移動 / SHIFTダッシュ / SPACEジャンプ / 1〜4武器選択 / Rリロード / 左クリック射撃</p>
   <button class="start-btn" id="start-btn">START MISSION</button>
 </div>
 
@@ -179,7 +203,7 @@ import * as THREE from 'three';
 const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
 if (isTouchDevice) {
   document.getElementById('touch-controls').style.display = 'block';
-  document.getElementById('controls-hint').textContent = '左スティック: 移動 / 右スワイプ: 視点 / FIRE・JUMP・DASH・RELOAD・SWAP';
+  document.getElementById('controls-hint').textContent = '左スティック: 移動 / 右スワイプ: 視点 / 右上AR・SG・SMG・SRタップ: 武器選択';
 }
 
 // 1. シーン・カメラ・高精細レンダラー
@@ -200,7 +224,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.15;
 document.body.appendChild(renderer.domElement);
 
-// 2. プロシージャルPBRテクスチャ生成（床・コンクリート・金属パネル・警告帯）
+// 2. プロシージャルPBRテクスチャ生成
 function createTacticalFloorTextures() {
   const size = 512;
   const colorCanvas = document.createElement('canvas');
@@ -211,13 +235,11 @@ function createTacticalFloorTextures() {
   bumpCanvas.width = size; bumpCanvas.height = size;
   const bCtx = bumpCanvas.getContext('2d');
 
-  // アスファルト・コンクリートベース
   ctx.fillStyle = '#1b2028';
   ctx.fillRect(0, 0, size, size);
   bCtx.fillStyle = '#808080';
   bCtx.fillRect(0, 0, size, size);
 
-  // 骨材粒子ノイズ（質感と凹凸）
   for (let i = 0; i < 24000; i++) {
     const x = Math.random() * size;
     const y = Math.random() * size;
@@ -230,7 +252,6 @@ function createTacticalFloorTextures() {
     bCtx.fillRect(x, y, 2, 2);
   }
 
-  // コンクリートパネル目地（ひび割れ・溝）
   ctx.strokeStyle = '#0f1217';
   ctx.lineWidth = 4;
   ctx.strokeRect(2, 2, size - 4, size - 4);
@@ -247,7 +268,6 @@ function createTacticalFloorTextures() {
   bCtx.moveTo(0, size / 2); bCtx.lineTo(size, size / 2);
   bCtx.stroke();
 
-  // タクティカルライン（風化した黄・白の訓練場マーキング）
   ctx.fillStyle = 'rgba(217, 155, 38, 0.42)';
   ctx.fillRect(18, 18, 8, 90);
   ctx.fillRect(18, 18, 90, 8);
@@ -275,7 +295,6 @@ function createConcreteCoverTextures() {
   bump.width = size; bump.height = size;
   const bCtx = bump.getContext('2d');
 
-  // 打ちっぱなしコンクリート＆鋼鉄補強フレーム
   ctx.fillStyle = '#333b48';
   ctx.fillRect(0, 0, size, size);
   bCtx.fillStyle = '#808080';
@@ -292,12 +311,10 @@ function createConcreteCoverTextures() {
     bCtx.fillRect(x, y, 2, 2);
   }
 
-  // 上下の鋼鉄フレーム
   ctx.fillStyle = '#1e242d';
   ctx.fillRect(0, 0, size, 24);
   ctx.fillRect(0, size - 24, size, 24);
 
-  // 下部のハザードストライプ（黒×黄）
   ctx.save();
   ctx.beginPath();
   ctx.rect(0, size - 22, size, 18);
@@ -316,7 +333,6 @@ function createConcreteCoverTextures() {
   }
   ctx.restore();
 
-  // 型枠のボルト穴（Pコン跡）
   ctx.fillStyle = '#181d24';
   bCtx.fillStyle = '#303030';
   [48, size - 48].forEach(px => {
@@ -342,7 +358,6 @@ function createPerimeterWallTextures() {
   ctx.fillStyle = '#171d26';
   ctx.fillRect(0, 0, size, size);
 
-  // 波形金属パネルの縦リブ
   for (let x = 0; x < size; x += 16) {
     ctx.fillStyle = '#222a36';
     ctx.fillRect(x, 0, 7, size);
@@ -350,7 +365,6 @@ function createPerimeterWallTextures() {
     ctx.fillRect(x + 7, 0, 3, size);
   }
 
-  // 上部のタクティカル発光ライン帯
   ctx.fillStyle = '#0ea5e9';
   ctx.fillRect(0, 26, size, 6);
 
@@ -365,7 +379,7 @@ const floorTex = createTacticalFloorTextures();
 const coverTex = createConcreteCoverTextures();
 const wallTex = createPerimeterWallTextures();
 
-// 3. ライティング＆リアルな影（太陽光＋リムライト＋施設ポイントライト）
+// 3. ライティング＆リアルな影
 const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x1e2530, 0.75);
 scene.add(hemiLight);
 
@@ -382,12 +396,10 @@ dirLight.shadow.camera.right = 52;
 dirLight.shadow.bias = -0.0005;
 scene.add(dirLight);
 
-// 寒色の逆光リムライト（立体感強調）
 const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.65);
 rimLight.position.set(-35, 25, -35);
 scene.add(rimLight);
 
-// フィールド四隅の投光器＆ポイントライト
 const floodSpots = [[-32, -32], [32, -32], [-32, 32], [32, 32]];
 const poleMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8, roughness: 0.3 });
 const lampMat = new THREE.MeshBasicMaterial({ color: 0xbae6fd });
@@ -455,7 +467,6 @@ function addBoxObstacle(x, y, z, w, h, d, isPerimeter = false) {
   mesh.receiveShadow = true;
   scene.add(mesh);
 
-  // 遮蔽物の上部に金属エッジフレームを追加（リアルなディテール）
   if (!isPerimeter) {
     const cap = new THREE.Mesh(
       new THREE.BoxGeometry(w + 0.08, 0.14, d + 0.08),
@@ -479,7 +490,6 @@ const covers = [
 ];
 covers.forEach(c => addBoxObstacle(...c, false));
 
-// 外周壁
 [
   [0, 3.5, -ARENA_LIMIT - 1, ARENA_LIMIT * 2 + 4, 7, 2],
   [0, 3.5, ARENA_LIMIT + 1, ARENA_LIMIT * 2 + 4, 7, 2],
@@ -487,7 +497,8 @@ covers.forEach(c => addBoxObstacle(...c, false));
   [ARENA_LIMIT + 1, 3.5, 0, 2, 7, ARENA_LIMIT * 2 + 4]
 ].forEach(w => addBoxObstacle(...w, true));
 
-// 武器システム
+// 5. 4種類の武器システム
+const weaponOrder = ['rifle', 'shotgun', 'smg', 'sniper'];
 const weapons = {
   rifle: {
     name: '[1] ASSAULT RIFLE',
@@ -497,9 +508,14 @@ const weapons = {
     reloadTime: 1.05,
     pellets: 1,
     spread: 0.012,
-    damage: 1.2,
-    bulletSpeed: 80,
-    accentColor: 0x38bdf8
+    damage: 1.25,
+    critMult: 2.0,
+    pierce: false,
+    bulletSpeed: 85,
+    accentColor: 0x38bdf8,
+    cssColor: '#38bdf8',
+    barrelScale: 1.0,
+    scopeScale: 1.0
   },
   shotgun: {
     name: '[2] COMBAT SHOTGUN',
@@ -510,13 +526,52 @@ const weapons = {
     pellets: 6,
     spread: 0.085,
     damage: 0.9,
-    bulletSpeed: 68,
-    accentColor: 0xfacc15
+    critMult: 1.75,
+    pierce: false,
+    bulletSpeed: 70,
+    accentColor: 0xfacc15,
+    cssColor: '#facc15',
+    barrelScale: 0.92,
+    scopeScale: 0.6
+  },
+  smg: {
+    name: '[3] TACTICAL SMG',
+    maxAmmo: 40,
+    ammo: 40,
+    fireInterval: 0.068,
+    reloadTime: 0.85,
+    pellets: 1,
+    spread: 0.026,
+    damage: 0.78,
+    critMult: 1.85,
+    pierce: false,
+    bulletSpeed: 78,
+    accentColor: 0x4ade80,
+    cssColor: '#4ade80',
+    barrelScale: 0.65,
+    scopeScale: 0.8
+  },
+  sniper: {
+    name: '[4] RAIL SNIPER',
+    maxAmmo: 5,
+    ammo: 5,
+    fireInterval: 0.75,
+    reloadTime: 1.5,
+    pellets: 1,
+    spread: 0.001,
+    damage: 5.5,
+    critMult: 2.5,
+    pierce: true, // 敵を貫通
+    bulletSpeed: 135,
+    accentColor: 0xc084fc,
+    cssColor: '#c084fc',
+    barrelScale: 1.55,
+    scopeScale: 1.45
   }
 };
 let currentWeaponKey = 'rifle';
 
-// 武器モデル（マズルフラッシュ専用ポイントライト付き）
+// 武器モデル
 const gunGroup = new THREE.Group();
 const gunBodyMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.22 });
 const accentMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.8 });
@@ -598,6 +653,7 @@ const damageVignette = document.getElementById('damage-vignette');
 const popupContainer = document.getElementById('damage-popups');
 const minimapCanvas = document.getElementById('minimap');
 const minimapCtx = minimapCanvas.getContext('2d');
+const slotElements = document.querySelectorAll('.w-slot');
 
 function updateUI() {
   hpBar.style.width = `${Math.max(0, (hp / maxHp) * 100)}%`;
@@ -608,7 +664,45 @@ function updateUI() {
   const w = weapons[currentWeaponKey];
   weaponNameEl.textContent = w.name;
   ammoEl.textContent = `${w.ammo} / ${w.maxAmmo}`;
+  ammoEl.style.color = w.cssColor;
 }
+
+function switchWeapon(key) {
+  if (!weapons[key] || currentWeaponKey === key) return;
+  if (isReloading) {
+    clearTimeout(reloadTimer);
+    isReloading = false;
+    statusMsgEl.textContent = '';
+    gunGroup.rotation.x = 0;
+  }
+  currentWeaponKey = key;
+  const w = weapons[currentWeaponKey];
+  accentMat.color.setHex(w.accentColor);
+  accentMat.emissive.setHex(w.accentColor);
+
+  // 武器ごとの見た目変化
+  barrel.scale.set(1, w.barrelScale, 1);
+  barrel.position.z = -0.18 - 0.17 * w.barrelScale;
+  scope.scale.set(1, w.scopeScale, w.scopeScale);
+  muzzleFlash.position.z = -0.22 - 0.34 * w.barrelScale;
+  gunGroup.scale.setScalar(key === 'shotgun' ? 1.12 : (key === 'smg' ? 0.92 : 1.0));
+
+  slotElements.forEach(el => {
+    el.classList.toggle('active', el.dataset.weapon === key);
+  });
+  updateUI();
+}
+
+// スマホ＆PCの両方で武器スロットをタップ・クリック選択可能に
+slotElements.forEach(el => {
+  const selectHandler = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    switchWeapon(el.dataset.weapon);
+  };
+  el.addEventListener('touchstart', selectHandler, { passive: false });
+  el.addEventListener('mousedown', selectHandler);
+});
 
 function showHitmarker(isCrit = false) {
   hitmarkerEl.classList.toggle('crit', isCrit);
@@ -684,13 +778,13 @@ function updateDamagePopups(dt) {
 function renderMinimap() {
   const size = minimapCanvas.width;
   const half = size / 2;
-  const scale = 1.65;
+  const scale = 1.5;
 
   minimapCtx.clearRect(0, 0, size, size);
 
   minimapCtx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
   minimapCtx.lineWidth = 1;
-  [22, 44].forEach(r => {
+  [20, 40].forEach(r => {
     minimapCtx.beginPath();
     minimapCtx.arc(half, half, r, 0, Math.PI * 2);
     minimapCtx.stroke();
@@ -727,7 +821,7 @@ function renderMinimap() {
   for (const br of barrels) {
     const bx = br.mesh.position.x * scale;
     const bz = br.mesh.position.z * scale;
-    minimapCtx.fillRect(bx - 2.5, bz - 2.5, 5, 5);
+    minimapCtx.fillRect(bx - 2.2, bz - 2.2, 4.4, 4.4);
   }
 
   for (const item of pickups) {
@@ -735,10 +829,10 @@ function renderMinimap() {
     const iz = item.position.z * scale;
     minimapCtx.fillStyle = item.userData.type === 'heal' ? '#22c55e' : '#38bdf8';
     minimapCtx.beginPath();
-    minimapCtx.moveTo(ix, iz - 3.5);
-    minimapCtx.lineTo(ix + 3.5, iz);
-    minimapCtx.lineTo(ix, iz + 3.5);
-    minimapCtx.lineTo(ix - 3.5, iz);
+    minimapCtx.moveTo(ix, iz - 3.2);
+    minimapCtx.lineTo(ix + 3.2, iz);
+    minimapCtx.lineTo(ix, iz + 3.2);
+    minimapCtx.lineTo(ix - 3.2, iz);
     minimapCtx.closePath();
     minimapCtx.fill();
   }
@@ -748,7 +842,7 @@ function renderMinimap() {
     const ez = e.position.z * scale;
     const t = e.userData.type;
     minimapCtx.fillStyle = t === 'boss' ? '#e879f9' : (t === 'tank' ? '#a855f7' : (t === 'ranged' ? '#fbbf24' : '#ef4444'));
-    const r = t === 'boss' ? 5.5 : (t === 'tank' ? 4 : 3);
+    const r = t === 'boss' ? 5 : (t === 'tank' ? 3.8 : 2.8);
     minimapCtx.beginPath();
     minimapCtx.arc(ex, ez, r, 0, Math.PI * 2);
     minimapCtx.fill();
@@ -758,10 +852,10 @@ function renderMinimap() {
 
   minimapCtx.fillStyle = '#ffffff';
   minimapCtx.beginPath();
-  minimapCtx.moveTo(half, half - 6);
-  minimapCtx.lineTo(half + 4.5, half + 4.5);
-  minimapCtx.lineTo(half, half + 2);
-  minimapCtx.lineTo(half - 4.5, half + 4.5);
+  minimapCtx.moveTo(half, half - 5.5);
+  minimapCtx.lineTo(half + 4, half + 4);
+  minimapCtx.lineTo(half, half + 1.8);
+  minimapCtx.lineTo(half - 4, half + 4);
   minimapCtx.closePath();
   minimapCtx.fill();
 }
@@ -825,16 +919,6 @@ function triggerDash() {
   updateUI();
 }
 
-function switchWeapon(key) {
-  if (currentWeaponKey === key || isReloading) return;
-  currentWeaponKey = key;
-  const w = weapons[currentWeaponKey];
-  accentMat.color.setHex(w.accentColor);
-  accentMat.emissive.setHex(w.accentColor);
-  gunGroup.scale.setScalar(key === 'shotgun' ? 1.12 : 1.0);
-  updateUI();
-}
-
 document.addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (!isPlaying) return;
@@ -846,6 +930,8 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') triggerDash();
   if (e.code === 'Digit1') switchWeapon('rifle');
   if (e.code === 'Digit2') switchWeapon('shotgun');
+  if (e.code === 'Digit3') switchWeapon('smg');
+  if (e.code === 'Digit4') switchWeapon('sniper');
 });
 document.addEventListener('keyup', (e) => keys[e.code] = false);
 window.addEventListener('mousedown', (e) => { if (isPlaying && !isTouchDevice && e.button === 0) isFiring = true; });
@@ -959,7 +1045,9 @@ document.getElementById('btn-reload').addEventListener('touchstart', (e) => {
 
 document.getElementById('btn-swap').addEventListener('touchstart', (e) => {
   e.preventDefault();
-  if (isPlaying) switchWeapon(currentWeaponKey === 'rifle' ? 'shotgun' : 'rifle');
+  if (!isPlaying) return;
+  const nextIdx = (weaponOrder.indexOf(currentWeaponKey) + 1) % weaponOrder.length;
+  switchWeapon(weaponOrder[nextIdx]);
 }, { passive: false });
 
 // リロード処理
@@ -979,7 +1067,7 @@ function startReload() {
   }, w.reloadTime * 1000);
 }
 
-// 5. 強化パーティクルシステム（火花・煙・破片・薬莢）
+// 強化パーティクルシステム
 const sparkGeo = new THREE.BoxGeometry(0.08, 0.08, 0.24);
 const debrisGeo = new THREE.DodecahedronGeometry(0.14, 0);
 const smokeGeo = new THREE.SphereGeometry(0.28, 6, 6);
@@ -1002,7 +1090,7 @@ function spawnParticles(pos, color, count = 8, speedScale = 1, mode = 'spark') {
         (Math.random() - 0.5) * 4 * speedScale
       );
       life = 0.7 + Math.random() * 0.5;
-      gravity = -1.2; // 煙は上昇
+      gravity = -1.2;
       grow = 2.2;
     } else if (mode === 'spark') {
       geo = sparkGeo;
@@ -1041,7 +1129,7 @@ function spawnParticles(pos, color, count = 8, speedScale = 1, mode = 'spark') {
   }
 }
 
-// 射撃処理（マズルフラッシュ光＋薬莢排出）
+// 射撃処理
 const bulletGeo = new THREE.SphereGeometry(0.085, 6, 6);
 function shoot() {
   if (isReloading) return;
@@ -1065,18 +1153,25 @@ function shoot() {
       dir.normalize();
     }
     const bullet = new THREE.Mesh(bulletGeo, bulletMat);
+    if (w.pierce) bullet.scale.set(1.3, 1.3, 3.2);
     bullet.position.copy(camera.position).addScaledVector(dir, 0.75);
-    bullet.userData = { vel: dir.multiplyScalar(w.bulletSpeed), life: 1.2, dmg: w.damage };
+    bullet.userData = {
+      vel: dir.multiplyScalar(w.bulletSpeed),
+      life: 1.2,
+      dmg: w.damage,
+      critMult: w.critMult,
+      pierce: w.pierce,
+      hitIds: new Set()
+    };
     scene.add(bullet);
     bullets.push(bullet);
   }
 
-  // 右横に真鍮薬莢を排出
   const rightVec = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), camera.rotation.y);
   const ejectPos = camera.position.clone().addScaledVector(rightVec, 0.35).add(new THREE.Vector3(0, -0.2, 0));
   spawnParticles(ejectPos, 0xf59e0b, 1, 0.25, 'spark');
 
-  gunGroup.position.z = currentWeaponKey === 'shotgun' ? -0.28 : -0.34;
+  gunGroup.position.z = currentWeaponKey === 'sniper' ? -0.22 : (currentWeaponKey === 'shotgun' ? -0.28 : -0.35);
   muzzleFlash.material.opacity = 0.95;
   muzzleLight.intensity = 6;
   clearTimeout(muzzleTimer);
@@ -1159,7 +1254,7 @@ function spawnBarrels() {
 
 function spawnPickup(pos) {
   if (Math.random() > 0.35) return;
-  const isAmmo = Math.random() < 0.4;
+  const isAmmo = Math.random() < 0.45;
   const item = new THREE.Mesh(
     new THREE.OctahedronGeometry(0.45),
     new THREE.MeshStandardMaterial({
@@ -1265,8 +1360,7 @@ function resetGame() {
   isGameOver = false;
   isReloading = false;
   statusMsgEl.textContent = '';
-  weapons.rifle.ammo = weapons.rifle.maxAmmo;
-  weapons.shotgun.ammo = weapons.shotgun.maxAmmo;
+  weaponOrder.forEach(k => { weapons[k].ammo = weapons[k].maxAmmo; });
   switchWeapon('rifle');
 
   playerPos.set(0, 1.7, 0);
@@ -1280,8 +1374,8 @@ function resetGame() {
   particles.length = 0;
   pickups.length = 0;
 
-  titleEl.textContent = '3D PVE TACTICAL v4';
-  descEl.textContent = 'リアルな戦術訓練施設でエンドレスウェーブを攻略せよ';
+  titleEl.textContent = '3D PVE TACTICAL v5';
+  descEl.textContent = '4種のタクティカル武器を使い分け、エンドレスウェーブを攻略せよ';
   document.getElementById('start-btn').textContent = 'START MISSION';
   spawnWave(wave);
 }
@@ -1392,27 +1486,31 @@ function animate() {
         }
       }
 
-      // 敵ヒット判定
+      // 敵ヒット判定（レールスナイパーは貫通対応）
       if (!hit) {
         for (let j = enemies.length - 1; j >= 0; j--) {
           const e = enemies[j];
+          if (b.userData.hitIds.has(e.uuid)) continue;
           const sc = e.userData.scale;
           const headCenter = e.position.clone().add(new THREE.Vector3(0, 1.85 * sc, 0));
           const bodyCenter = e.position.clone().add(new THREE.Vector3(0, 0.95 * sc, 0));
           const isHeadshot = b.position.distanceTo(headCenter) < 0.55 * sc;
           const isBodyshot = b.position.distanceTo(bodyCenter) < 1.15 * sc;
           if (isHeadshot || isBodyshot) {
-            const dmg = b.userData.dmg * (isHeadshot ? 2.0 : 1.0);
+            b.userData.hitIds.add(e.uuid);
+            const dmg = b.userData.dmg * (isHeadshot ? b.userData.critMult : 1.0);
             showHitmarker(isHeadshot);
             spawnParticles(b.position, isHeadshot ? 0xfde047 : e.userData.color, 5, 0.7, 'spark');
             damageEnemy(j, dmg, isHeadshot, 'normal');
-            hit = true;
-            break;
+            if (!b.userData.pierce) {
+              hit = true;
+              break;
+            }
           }
         }
       }
 
-      // コンクリート・壁着弾（火花＋粉塵煙）
+      // コンクリート・壁着弾
       if (!hit) {
         for (const obs of obstacles) {
           if (obs.box.containsPoint(b.position)) {
@@ -1501,7 +1599,7 @@ function animate() {
       }
     }
 
-    // アイテム回収
+    // アイテム回収（全武器の弾薬を補充）
     for (let i = pickups.length - 1; i >= 0; i--) {
       const item = pickups[i];
       item.rotation.y += 2.5 * dt;
@@ -1510,8 +1608,8 @@ function animate() {
           hp = Math.min(maxHp, hp + 25);
           statusMsgEl.textContent = '+25 HP';
         } else {
-          weapons[currentWeaponKey].ammo = weapons[currentWeaponKey].maxAmmo;
-          statusMsgEl.textContent = 'AMMO FULL';
+          weaponOrder.forEach(k => { weapons[k].ammo = weapons[k].maxAmmo; });
+          statusMsgEl.textContent = 'ALL AMMO FULL';
         }
         setTimeout(() => { if (!isReloading) statusMsgEl.textContent = ''; }, 900);
         updateUI();
@@ -1527,7 +1625,7 @@ function animate() {
     }
   }
 
-  // 強化パーティクル更新（回転・膨張・フェードアウト）
+  // 強化パーティクル更新
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
     p.userData.life -= dt;
