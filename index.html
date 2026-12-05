@@ -3,11 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>3D PvE Tactical Shooter v4</title>
+<title>3D PvE Tactical Shooter v4 - Realistic Field</title>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body {
-    margin: 0; overflow: hidden; background: #090d16; font-family: 'Segoe UI', 'Hiragino Sans', sans-serif;
+    margin: 0; overflow: hidden; background: #070a10; font-family: 'Segoe UI', 'Hiragino Sans', sans-serif;
     user-select: none; -webkit-user-select: none; touch-action: none;
   }
   canvas#game-canvas { display: block; width: 100vw; height: 100vh; }
@@ -26,8 +26,8 @@
   /* 2Dミニマップ */
   #minimap-wrap {
     margin-top: 10px; width: 128px; height: 128px; border-radius: 50%;
-    background: rgba(9, 13, 22, 0.78); border: 2px solid rgba(56, 189, 248, 0.55);
-    box-shadow: 0 0 14px rgba(0, 0, 0, 0.8), inset 0 0 12px rgba(56, 189, 248, 0.15);
+    background: rgba(9, 13, 22, 0.82); border: 2px solid rgba(56, 189, 248, 0.55);
+    box-shadow: 0 0 14px rgba(0, 0, 0, 0.85), inset 0 0 12px rgba(56, 189, 248, 0.15);
     overflow: hidden; position: relative;
   }
   #minimap { display: block; width: 100%; height: 100%; }
@@ -82,7 +82,7 @@
 
   /* スタート / ゲームオーバー画面 */
   #overlay {
-    position: absolute; inset: 0; background: rgba(9, 13, 22, 0.88); backdrop-filter: blur(5px);
+    position: absolute; inset: 0; background: rgba(7, 10, 16, 0.88); backdrop-filter: blur(6px);
     color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center;
     text-align: center; z-index: 30; padding: 20px;
   }
@@ -103,7 +103,7 @@
   }
   #joy-stick {
     width: 52px; height: 52px; border-radius: 50%; background: rgba(56, 189, 248, 0.7);
-    position: absolute; top: 36px; left: 36px; pointer-events: none;
+    position: absolute; top: 38px; left: 38px; pointer-events: none;
   }
   #look-zone { position: absolute; top: 0; right: 0; width: 58%; height: 100%; pointer-events: auto; }
   .touch-btn {
@@ -159,7 +159,7 @@
 
 <div id="overlay">
   <h1 id="title">3D PVE TACTICAL v4</h1>
-  <p id="desc">ミニマップで敵・爆発樽・アイテムの位置を把握し、全ウェーブを攻略せよ</p>
+  <p id="desc">リアルな戦術訓練施設でエンドレスウェーブを攻略せよ</p>
   <p style="font-size: 13px; color: #fde047;">赤: 突撃 / 黄: 遠距離 / 紫: 重装 / 赤紫: ボス / 橙■: 爆発樽 / 緑・水色◆: アイテム</p>
   <p id="controls-hint" style="font-size: 13px; color: #94a3b8;">PC: WASD移動 / SHIFTダッシュ / SPACEジャンプ / 1・2武器切替 / Rリロード / 左クリック射撃</p>
   <button class="start-btn" id="start-btn">START MISSION</button>
@@ -182,12 +182,12 @@ if (isTouchDevice) {
   document.getElementById('controls-hint').textContent = '左スティック: 移動 / 右スワイプ: 視点 / FIRE・JUMP・DASH・RELOAD・SWAP';
 }
 
-// シーン・カメラ・レンダラー
+// 1. シーン・カメラ・高精細レンダラー
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0b101b);
-scene.fog = new THREE.FogExp2(0x0b101b, 0.015);
+scene.background = new THREE.Color(0x0b111a);
+scene.fog = new THREE.FogExp2(0x0b111a, 0.013);
 
-const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 200);
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 220);
 camera.rotation.order = 'YXZ';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -196,41 +196,276 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
 document.body.appendChild(renderer.domElement);
 
-// ライティング
-scene.add(new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.9));
-const dirLight = new THREE.DirectionalLight(0xffffff, 1.25);
-dirLight.position.set(25, 45, 25);
+// 2. プロシージャルPBRテクスチャ生成（床・コンクリート・金属パネル・警告帯）
+function createTacticalFloorTextures() {
+  const size = 512;
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = size; colorCanvas.height = size;
+  const ctx = colorCanvas.getContext('2d');
+
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size; bumpCanvas.height = size;
+  const bCtx = bumpCanvas.getContext('2d');
+
+  // アスファルト・コンクリートベース
+  ctx.fillStyle = '#1b2028';
+  ctx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+
+  // 骨材粒子ノイズ（質感と凹凸）
+  for (let i = 0; i < 24000; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const v = 20 + Math.random() * 28;
+    ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
+    ctx.fillRect(x, y, 2, 2);
+
+    const bv = 95 + Math.random() * 65;
+    bCtx.fillStyle = `rgb(${bv},${bv},${bv})`;
+    bCtx.fillRect(x, y, 2, 2);
+  }
+
+  // コンクリートパネル目地（ひび割れ・溝）
+  ctx.strokeStyle = '#0f1217';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(2, 2, size - 4, size - 4);
+  ctx.beginPath();
+  ctx.moveTo(size / 2, 0); ctx.lineTo(size / 2, size);
+  ctx.moveTo(0, size / 2); ctx.lineTo(size, size / 2);
+  ctx.stroke();
+
+  bCtx.strokeStyle = '#202020';
+  bCtx.lineWidth = 5;
+  bCtx.strokeRect(2, 2, size - 4, size - 4);
+  bCtx.beginPath();
+  bCtx.moveTo(size / 2, 0); bCtx.lineTo(size / 2, size);
+  bCtx.moveTo(0, size / 2); bCtx.lineTo(size, size / 2);
+  bCtx.stroke();
+
+  // タクティカルライン（風化した黄・白の訓練場マーキング）
+  ctx.fillStyle = 'rgba(217, 155, 38, 0.42)';
+  ctx.fillRect(18, 18, 8, 90);
+  ctx.fillRect(18, 18, 90, 8);
+  ctx.fillStyle = 'rgba(148, 163, 184, 0.25)';
+  ctx.fillRect(size - 28, size - 28, 10, 10);
+
+  const map = new THREE.CanvasTexture(colorCanvas);
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  [map, bumpMap].forEach(t => {
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(18, 18);
+    t.anisotropy = 8;
+  });
+  return { map, bumpMap };
+}
+
+function createConcreteCoverTextures() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size; canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  const bump = document.createElement('canvas');
+  bump.width = size; bump.height = size;
+  const bCtx = bump.getContext('2d');
+
+  // 打ちっぱなしコンクリート＆鋼鉄補強フレーム
+  ctx.fillStyle = '#333b48';
+  ctx.fillRect(0, 0, size, size);
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+
+  for (let i = 0; i < 9000; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const c = 42 + Math.random() * 32;
+    ctx.fillStyle = `rgb(${c},${c + 3},${c + 7})`;
+    ctx.fillRect(x, y, 2, 2);
+    const b = 100 + Math.random() * 55;
+    bCtx.fillStyle = `rgb(${b},${b},${b})`;
+    bCtx.fillRect(x, y, 2, 2);
+  }
+
+  // 上下の鋼鉄フレーム
+  ctx.fillStyle = '#1e242d';
+  ctx.fillRect(0, 0, size, 24);
+  ctx.fillRect(0, size - 24, size, 24);
+
+  // 下部のハザードストライプ（黒×黄）
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, size - 22, size, 18);
+  ctx.clip();
+  ctx.fillStyle = '#d99b26';
+  ctx.fillRect(0, size - 22, size, 18);
+  ctx.fillStyle = '#14181f';
+  for (let sx = -32; sx < size + 32; sx += 24) {
+    ctx.beginPath();
+    ctx.moveTo(sx, size - 22);
+    ctx.lineTo(sx + 12, size - 22);
+    ctx.lineTo(sx + 2, size - 4);
+    ctx.lineTo(sx - 10, size - 4);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // 型枠のボルト穴（Pコン跡）
+  ctx.fillStyle = '#181d24';
+  bCtx.fillStyle = '#303030';
+  [48, size - 48].forEach(px => {
+    [56, size - 56].forEach(py => {
+      ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill();
+      bCtx.beginPath(); bCtx.arc(px, py, 6, 0, Math.PI * 2); bCtx.fill();
+    });
+  });
+
+  const map = new THREE.CanvasTexture(canvas);
+  const bumpMap = new THREE.CanvasTexture(bump);
+  map.anisotropy = 8;
+  bumpMap.anisotropy = 8;
+  return { map, bumpMap };
+}
+
+function createPerimeterWallTextures() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size; canvas.height = size;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#171d26';
+  ctx.fillRect(0, 0, size, size);
+
+  // 波形金属パネルの縦リブ
+  for (let x = 0; x < size; x += 16) {
+    ctx.fillStyle = '#222a36';
+    ctx.fillRect(x, 0, 7, size);
+    ctx.fillStyle = '#0f131a';
+    ctx.fillRect(x + 7, 0, 3, size);
+  }
+
+  // 上部のタクティカル発光ライン帯
+  ctx.fillStyle = '#0ea5e9';
+  ctx.fillRect(0, 26, size, 6);
+
+  const map = new THREE.CanvasTexture(canvas);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.ClampToEdgeWrapping;
+  map.repeat.set(24, 1);
+  return map;
+}
+
+const floorTex = createTacticalFloorTextures();
+const coverTex = createConcreteCoverTextures();
+const wallTex = createPerimeterWallTextures();
+
+// 3. ライティング＆リアルな影（太陽光＋リムライト＋施設ポイントライト）
+const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x1e2530, 0.75);
+scene.add(hemiLight);
+
+const dirLight = new THREE.DirectionalLight(0xffedd5, 2.2);
+dirLight.position.set(32, 52, 28);
 dirLight.castShadow = true;
-dirLight.shadow.mapSize.set(1024, 1024);
-dirLight.shadow.camera.top = 50;
-dirLight.shadow.camera.bottom = -50;
-dirLight.shadow.camera.left = -50;
-dirLight.shadow.camera.right = 50;
+dirLight.shadow.mapSize.set(isTouchDevice ? 1024 : 2048, isTouchDevice ? 1024 : 2048);
+dirLight.shadow.camera.near = 10;
+dirLight.shadow.camera.far = 140;
+dirLight.shadow.camera.top = 52;
+dirLight.shadow.camera.bottom = -52;
+dirLight.shadow.camera.left = -52;
+dirLight.shadow.camera.right = 52;
+dirLight.shadow.bias = -0.0005;
 scene.add(dirLight);
 
-// フィールド＆外周壁
+// 寒色の逆光リムライト（立体感強調）
+const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.65);
+rimLight.position.set(-35, 25, -35);
+scene.add(rimLight);
+
+// フィールド四隅の投光器＆ポイントライト
+const floodSpots = [[-32, -32], [32, -32], [-32, 32], [32, 32]];
+const poleMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8, roughness: 0.3 });
+const lampMat = new THREE.MeshBasicMaterial({ color: 0xbae6fd });
+
+floodSpots.forEach(([fx, fz]) => {
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 11, 8), poleMat);
+  pole.position.set(fx, 5.5, fz);
+  pole.castShadow = true;
+  scene.add(pole);
+
+  const head = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.5, 0.6), poleMat);
+  head.position.set(fx, 11, fz);
+  head.lookAt(0, 0, 0);
+  scene.add(head);
+
+  const bulb = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.35), lampMat);
+  bulb.position.set(fx, 10.95, fz);
+  bulb.lookAt(0, 0, 0);
+  bulb.translateZ(0.32);
+  scene.add(bulb);
+
+  const pLight = new THREE.PointLight(0x7dd3fc, 28, 42, 1.5);
+  pLight.position.set(fx * 0.9, 9.5, fz * 0.9);
+  scene.add(pLight);
+});
+
+// 4. フィールド＆リアル遮蔽物・外周壁
 const ARENA_LIMIT = 46;
 const floor = new THREE.Mesh(
   new THREE.PlaneGeometry(100, 100),
-  new THREE.MeshStandardMaterial({ color: 0x1a2234, roughness: 0.85, metalness: 0.1 })
+  new THREE.MeshStandardMaterial({
+    map: floorTex.map,
+    bumpMap: floorTex.bumpMap,
+    bumpScale: 0.04,
+    roughness: 0.78,
+    metalness: 0.12
+  })
 );
 floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
 scene.add(floor);
-scene.add(new THREE.GridHelper(100, 50, 0x38bdf8, 0x2a354b));
+
+const coverMaterial = new THREE.MeshStandardMaterial({
+  map: coverTex.map,
+  bumpMap: coverTex.bumpMap,
+  bumpScale: 0.05,
+  roughness: 0.68,
+  metalness: 0.22
+});
+
+const wallMaterial = new THREE.MeshStandardMaterial({
+  map: wallTex,
+  roughness: 0.45,
+  metalness: 0.65
+});
 
 const obstacles = [];
-function addBoxObstacle(x, y, z, w, h, d, color = 0x475569) {
+function addBoxObstacle(x, y, z, w, h, d, isPerimeter = false) {
   const mesh = new THREE.Mesh(
     new THREE.BoxGeometry(w, h, d),
-    new THREE.MeshStandardMaterial({ color, roughness: 0.65, metalness: 0.25 })
+    isPerimeter ? wallMaterial : coverMaterial
   );
   mesh.position.set(x, y, z);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   scene.add(mesh);
+
+  // 遮蔽物の上部に金属エッジフレームを追加（リアルなディテール）
+  if (!isPerimeter) {
+    const cap = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.08, 0.14, d + 0.08),
+      new THREE.MeshStandardMaterial({ color: 0x1e242d, metalness: 0.75, roughness: 0.35 })
+    );
+    cap.position.set(x, y + h / 2, z);
+    cap.castShadow = true;
+    scene.add(cap);
+  }
+
   obstacles.push({ mesh, box: new THREE.Box3().setFromObject(mesh), x, z, w, d });
 }
 
@@ -242,7 +477,15 @@ const covers = [
   [-26, 2.0, -26, 5, 4, 5], [26, 2.0, 26, 5, 4, 5],
   [-26, 2.0, 26, 5, 4, 5], [26, 2.0, -26, 5, 4, 5]
 ];
-covers.forEach(c => addBoxObstacle(...c));
+covers.forEach(c => addBoxObstacle(...c, false));
+
+// 外周壁
+[
+  [0, 3.5, -ARENA_LIMIT - 1, ARENA_LIMIT * 2 + 4, 7, 2],
+  [0, 3.5, ARENA_LIMIT + 1, ARENA_LIMIT * 2 + 4, 7, 2],
+  [-ARENA_LIMIT - 1, 3.5, 0, 2, 7, ARENA_LIMIT * 2 + 4],
+  [ARENA_LIMIT + 1, 3.5, 0, 2, 7, ARENA_LIMIT * 2 + 4]
+].forEach(w => addBoxObstacle(...w, true));
 
 // 武器システム
 const weapons = {
@@ -273,29 +516,32 @@ const weapons = {
 };
 let currentWeaponKey = 'rifle';
 
-// 武器モデル
+// 武器モデル（マズルフラッシュ専用ポイントライト付き）
 const gunGroup = new THREE.Group();
-const bodyMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8, roughness: 0.25 });
-const accentMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.7 });
+const gunBodyMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.22 });
+const accentMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.8 });
 
-const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.13, 0.48), bodyMat);
-const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.35, 8), bodyMat);
+const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.13, 0.48), gunBodyMat);
+const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.35, 8), gunBodyMat);
 barrel.rotation.x = Math.PI / 2;
 barrel.position.set(0, 0.02, -0.35);
 
-const scope = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.16), bodyMat);
+const scope = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.16), gunBodyMat);
 scope.position.set(0, 0.09, -0.05);
 
 const neonStrip = new THREE.Mesh(new THREE.BoxGeometry(0.094, 0.015, 0.3), accentMat);
 neonStrip.position.set(0, 0.03, -0.05);
 
 const muzzleFlash = new THREE.Mesh(
-  new THREE.SphereGeometry(0.08, 8, 8),
+  new THREE.SphereGeometry(0.085, 8, 8),
   new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0 })
 );
 muzzleFlash.position.set(0, 0.02, -0.55);
 
-gunGroup.add(receiver, barrel, scope, neonStrip, muzzleFlash);
+const muzzleLight = new THREE.PointLight(0xffedd5, 0, 9);
+muzzleLight.position.set(0, 0.05, -0.65);
+
+gunGroup.add(receiver, barrel, scope, neonStrip, muzzleFlash, muzzleLight);
 gunGroup.position.set(0.26, -0.24, -0.42);
 camera.add(gunGroup);
 scene.add(camera);
@@ -353,17 +599,47 @@ const popupContainer = document.getElementById('damage-popups');
 const minimapCanvas = document.getElementById('minimap');
 const minimapCtx = minimapCanvas.getContext('2d');
 
-// ダメージ数値ポップアップ生成
+function updateUI() {
+  hpBar.style.width = `${Math.max(0, (hp / maxHp) * 100)}%`;
+  staminaBar.style.width = `${Math.max(0, (stamina / maxStamina) * 100)}%`;
+  scoreEl.textContent = score;
+  waveEl.textContent = wave;
+  enemiesLeftEl.textContent = enemies.length;
+  const w = weapons[currentWeaponKey];
+  weaponNameEl.textContent = w.name;
+  ammoEl.textContent = `${w.ammo} / ${w.maxAmmo}`;
+}
+
+function showHitmarker(isCrit = false) {
+  hitmarkerEl.classList.toggle('crit', isCrit);
+  hitmarkerEl.style.opacity = '1';
+  clearTimeout(hitmarkerTimer);
+  hitmarkerTimer = setTimeout(() => { hitmarkerEl.style.opacity = '0'; }, 100);
+}
+
+function takeDamage(amount) {
+  if (!isPlaying || isGameOver || amount <= 0) return;
+  hp = Math.max(0, hp - amount);
+  updateUI();
+  damageVignette.style.boxShadow = 'inset 0 0 95px rgba(239, 68, 68, 0.72)';
+  clearTimeout(vignetteTimer);
+  vignetteTimer = setTimeout(() => {
+    damageVignette.style.boxShadow = 'inset 0 0 85px rgba(239, 68, 68, 0)';
+  }, 160);
+  if (hp <= 0) gameOver();
+}
+
+// ダメージ数値ポップアップ
 function spawnDamagePopup(worldPos, dmgValue, type = 'normal') {
   const el = document.createElement('div');
   el.className = 'dmg-popup' + (type === 'crit' ? ' crit' : (type === 'exp' ? ' exp' : ''));
-  const num = Math.round(dmgValue * 10); // 見やすい整数ダメージ表記（例: 1.2 -> 12, 2.4 -> 24）
+  const num = Math.max(1, Math.round(dmgValue * 10));
   el.textContent = type === 'crit' ? `${num}!` : `${num}`;
   popupContainer.appendChild(el);
 
   damagePopups.push({
     el,
-    worldPos: worldPos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.5, 0.3, (Math.random() - 0.5) * 0.5)),
+    worldPos: worldPos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.5, 0.35, (Math.random() - 0.5) * 0.5)),
     life: 0.75,
     maxLife: 0.75,
     vy: 1.8
@@ -404,15 +680,14 @@ function updateDamagePopups(dt) {
   }
 }
 
-// 2Dミニマップ描画（プレイヤー中心・視線方向上向き回転レーダー）
+// 2Dミニマップ描画
 function renderMinimap() {
   const size = minimapCanvas.width;
   const half = size / 2;
-  const scale = 1.65; // 1m = 1.65px（半径約38m分を表示）
+  const scale = 1.65;
 
   minimapCtx.clearRect(0, 0, size, size);
 
-  // レーダー背景・距離リング
   minimapCtx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
   minimapCtx.lineWidth = 1;
   [22, 44].forEach(r => {
@@ -421,7 +696,6 @@ function renderMinimap() {
     minimapCtx.stroke();
   });
 
-  // 視界コーン（FOV）
   minimapCtx.fillStyle = 'rgba(56, 189, 248, 0.12)';
   minimapCtx.beginPath();
   minimapCtx.moveTo(half, half);
@@ -431,18 +705,16 @@ function renderMinimap() {
 
   minimapCtx.save();
   minimapCtx.translate(half, half);
-  // カメラのY回転に合わせてワールドを回転させ、常に上方向を自機の正面にする
   minimapCtx.rotate(camera.rotation.y);
   minimapCtx.translate(-playerPos.x * scale, -playerPos.z * scale);
 
-  // 外周アリーナ枠
   minimapCtx.strokeStyle = 'rgba(148, 163, 184, 0.5)';
   minimapCtx.lineWidth = 1.5;
   minimapCtx.strokeRect(-ARENA_LIMIT * scale, -ARENA_LIMIT * scale, ARENA_LIMIT * 2 * scale, ARENA_LIMIT * 2 * scale);
 
-  // 遮蔽物
   minimapCtx.fillStyle = 'rgba(100, 116, 139, 0.65)';
   for (const obs of obstacles) {
+    if (Math.abs(obs.x) > ARENA_LIMIT) continue;
     minimapCtx.fillRect(
       (obs.x - obs.w / 2) * scale,
       (obs.z - obs.d / 2) * scale,
@@ -451,7 +723,6 @@ function renderMinimap() {
     );
   }
 
-  // 爆発ドラム缶（橙色の四角）
   minimapCtx.fillStyle = '#fb923c';
   for (const br of barrels) {
     const bx = br.mesh.position.x * scale;
@@ -459,7 +730,6 @@ function renderMinimap() {
     minimapCtx.fillRect(bx - 2.5, bz - 2.5, 5, 5);
   }
 
-  // アイテム（緑・水色のひし形）
   for (const item of pickups) {
     const ix = item.position.x * scale;
     const iz = item.position.z * scale;
@@ -473,7 +743,6 @@ function renderMinimap() {
     minimapCtx.fill();
   }
 
-  // 敵（種類別カラー・サイズ）
   for (const e of enemies) {
     const ex = e.position.x * scale;
     const ez = e.position.z * scale;
@@ -487,7 +756,6 @@ function renderMinimap() {
 
   minimapCtx.restore();
 
-  // 中央の自機アイコン（常に上向き三角形）
   minimapCtx.fillStyle = '#ffffff';
   minimapCtx.beginPath();
   minimapCtx.moveTo(half, half - 6);
@@ -711,8 +979,70 @@ function startReload() {
   }, w.reloadTime * 1000);
 }
 
-// 射撃処理
-const bulletGeo = new THREE.SphereGeometry(0.1, 6, 6);
+// 5. 強化パーティクルシステム（火花・煙・破片・薬莢）
+const sparkGeo = new THREE.BoxGeometry(0.08, 0.08, 0.24);
+const debrisGeo = new THREE.DodecahedronGeometry(0.14, 0);
+const smokeGeo = new THREE.SphereGeometry(0.28, 6, 6);
+
+function spawnParticles(pos, color, count = 8, speedScale = 1, mode = 'spark') {
+  for (let i = 0; i < count; i++) {
+    let geo = debrisGeo;
+    let mat;
+    let vel;
+    let life;
+    let gravity = 18;
+    let grow = 0;
+
+    if (mode === 'smoke') {
+      geo = smokeGeo;
+      mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45 });
+      vel = new THREE.Vector3(
+        (Math.random() - 0.5) * 4 * speedScale,
+        (1.5 + Math.random() * 3.5) * speedScale,
+        (Math.random() - 0.5) * 4 * speedScale
+      );
+      life = 0.7 + Math.random() * 0.5;
+      gravity = -1.2; // 煙は上昇
+      grow = 2.2;
+    } else if (mode === 'spark') {
+      geo = sparkGeo;
+      mat = new THREE.MeshBasicMaterial({ color });
+      vel = new THREE.Vector3(
+        (Math.random() - 0.5) * 16 * speedScale,
+        (Math.random() * 8 + 2) * speedScale,
+        (Math.random() - 0.5) * 16 * speedScale
+      );
+      life = 0.25 + Math.random() * 0.25;
+      gravity = 22;
+    } else {
+      mat = new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.3 });
+      vel = new THREE.Vector3(
+        (Math.random() - 0.5) * 14 * speedScale,
+        (Math.random() * 9 + 2) * speedScale,
+        (Math.random() - 0.5) * 14 * speedScale
+      );
+      life = 0.45 + Math.random() * 0.35;
+    }
+
+    const p = new THREE.Mesh(geo, mat);
+    p.position.copy(pos);
+    p.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+    p.userData = {
+      vel,
+      rotVel: new THREE.Vector3((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14),
+      life,
+      maxLife: life,
+      gravity,
+      grow,
+      mode
+    };
+    scene.add(p);
+    particles.push(p);
+  }
+}
+
+// 射撃処理（マズルフラッシュ光＋薬莢排出）
+const bulletGeo = new THREE.SphereGeometry(0.085, 6, 6);
 function shoot() {
   if (isReloading) return;
   const w = weapons[currentWeaponKey];
@@ -741,37 +1071,50 @@ function shoot() {
     bullets.push(bullet);
   }
 
+  // 右横に真鍮薬莢を排出
+  const rightVec = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), camera.rotation.y);
+  const ejectPos = camera.position.clone().addScaledVector(rightVec, 0.35).add(new THREE.Vector3(0, -0.2, 0));
+  spawnParticles(ejectPos, 0xf59e0b, 1, 0.25, 'spark');
+
   gunGroup.position.z = currentWeaponKey === 'shotgun' ? -0.28 : -0.34;
-  muzzleFlash.material.opacity = 0.9;
+  muzzleFlash.material.opacity = 0.95;
+  muzzleLight.intensity = 6;
   clearTimeout(muzzleTimer);
-  muzzleTimer = setTimeout(() => { muzzleFlash.material.opacity = 0; }, 45);
+  muzzleTimer = setTimeout(() => {
+    muzzleFlash.material.opacity = 0;
+    muzzleLight.intensity = 0;
+  }, 45);
 
   if (w.ammo === 0) startReload();
 }
 
-// エフェクト・爆発・アイテム
-function spawnParticles(pos, color, count = 8, speedScale = 1) {
-  const geo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
-  const mat = new THREE.MeshBasicMaterial({ color });
-  for (let i = 0; i < count; i++) {
-    const p = new THREE.Mesh(geo, mat);
-    p.position.copy(pos);
-    p.userData = {
-      vel: new THREE.Vector3(
-        (Math.random() - 0.5) * 14 * speedScale,
-        (Math.random() * 9 + 1) * speedScale,
-        (Math.random() - 0.5) * 14 * speedScale
-      ),
-      life: 0.45 + Math.random() * 0.35
-    };
-    scene.add(p);
-    particles.push(p);
+function damageEnemy(index, dmg, isCrit = false, popupType = 'normal') {
+  const e = enemies[index];
+  if (!e) return;
+  e.userData.hp -= dmg;
+  spawnDamagePopup(
+    e.position.clone().add(new THREE.Vector3(0, e.userData.scale * 1.4, 0)),
+    dmg,
+    popupType === 'exp' ? 'exp' : (isCrit ? 'crit' : 'normal')
+  );
+  if (e.userData.hp <= 0) {
+    const center = e.position.clone().add(new THREE.Vector3(0, 1, 0));
+    spawnParticles(center, e.userData.color, 12, 1.2, 'debris');
+    spawnParticles(center, 0xfef08a, 10, 1.1, 'spark');
+    spawnParticles(center, 0x334155, 5, 0.8, 'smoke');
+    spawnPickup(e.position);
+    score += e.userData.type === 'boss' ? 500 : (e.userData.type === 'tank' ? 200 : 100);
+    scene.remove(e);
+    enemies.splice(index, 1);
+    updateUI();
   }
 }
 
 function triggerExplosion(center, radius, dmgToEnemy, dmgToPlayer) {
-  spawnParticles(center, 0xf97316, 26, 1.5);
-  spawnParticles(center, 0xfef08a, 14, 1.2);
+  spawnParticles(center, 0xf97316, 22, 1.6, 'spark');
+  spawnParticles(center, 0xfef08a, 14, 1.3, 'spark');
+  spawnParticles(center, 0x1e293b, 10, 1.2, 'smoke');
+  spawnParticles(center, 0x475569, 10, 1.4, 'debris');
 
   const distPlayer = center.distanceTo(playerPos);
   if (distPlayer < radius && dashTimer <= 0) {
@@ -795,8 +1138,14 @@ function spawnBarrels() {
     [-6, -6], [6, -6], [-6, 6], [6, 6],
     [-20, 0], [20, 0], [0, -20], [0, 20]
   ];
-  const geo = new THREE.CylinderGeometry(0.65, 0.65, 1.5, 12);
-  const mat = new THREE.MeshStandardMaterial({ color: 0xea580c, emissive: 0x7c2d12, emissiveIntensity: 0.45, roughness: 0.4 });
+  const geo = new THREE.CylinderGeometry(0.65, 0.65, 1.5, 14);
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xea580c,
+    emissive: 0x7c2d12,
+    emissiveIntensity: 0.45,
+    roughness: 0.35,
+    metalness: 0.55
+  });
 
   spots.forEach(([x, z]) => {
     const mesh = new THREE.Mesh(geo, mat);
@@ -804,7 +1153,7 @@ function spawnBarrels() {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     scene.add(mesh);
-    barrels.push({ mesh, hp: 2 });
+    barrels.push({ mesh, hp: 2.2 });
   });
 }
 
@@ -816,7 +1165,9 @@ function spawnPickup(pos) {
     new THREE.MeshStandardMaterial({
       color: isAmmo ? 0x38bdf8 : 0x22c55e,
       emissive: isAmmo ? 0x0284c7 : 0x16a34a,
-      emissiveIntensity: 0.7
+      emissiveIntensity: 0.85,
+      metalness: 0.4,
+      roughness: 0.2
     })
   );
   item.position.set(pos.x, 0.8, pos.z);
@@ -837,12 +1188,382 @@ function createEnemy(type) {
 
   const torso = new THREE.Mesh(
     new THREE.BoxGeometry(1.0 * scale, 1.5 * scale, 0.7 * scale),
-    new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.45 })
+    new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.4, metalness: 0.35 })
   );
   torso.position.y = 0.75 * scale;
   torso.castShadow = true;
+  torso.receiveShadow = true;
 
   const head = new THREE.Mesh(
     new THREE.BoxGeometry(0.6 * scale, 0.6 * scale, 0.6 * scale),
-    new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: bodyColor, emissiveIntensity: 0.35 })
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: bodyColor, emissiveIntensity: 0.45, roughness: 0.3 })
   );
+  head.position.y = 1.85 * scale;
+  head.castShadow = true;
+  head.userData.isHead = true;
+
+  group.add(torso, head);
+
+  let x, z;
+  do {
+    x = (Math.random() - 0.5) * (ARENA_LIMIT * 1.8);
+    z = (Math.random() - 0.5) * (ARENA_LIMIT * 1.8);
+  } while (Math.hypot(x - playerPos.x, z - playerPos.z) < 16);
+
+  group.position.set(x, 0, z);
+  const waveScale = 1 + (wave - 1) * 0.18;
+  const baseHp = isBoss ? 28 : (isTank ? 7.5 : (isRanged ? 2.8 : 3.2));
+  const speed = isBoss ? 4.2 : (isTank ? 3.4 : (isRanged ? 4.6 : 6.2));
+
+  group.userData = {
+    type,
+    color: bodyColor,
+    scale,
+    hp: baseHp * waveScale,
+    speed: speed * Math.min(1.45, 1 + (wave - 1) * 0.04),
+    shootCooldown: 1.2 + Math.random() * 1.2
+  };
+
+  scene.add(group);
+  enemies.push(group);
+}
+
+function spawnWave(waveNum) {
+  spawnBarrels();
+  const count = 4 + waveNum * 2;
+  for (let i = 0; i < count; i++) {
+    let type = 'rusher';
+    if (waveNum >= 2 && i % 3 === 1) type = 'ranged';
+    if (waveNum >= 3 && i % 4 === 2) type = 'tank';
+    createEnemy(type);
+  }
+  if (waveNum % 3 === 0) {
+    createEnemy('boss');
+    showBanner(`WAVE ${waveNum} // BOSS ALERT`, '#e879f9');
+  } else {
+    showBanner(`WAVE ${waveNum}`, '#38bdf8');
+  }
+  updateUI();
+}
+
+function gameOver() {
+  isGameOver = true;
+  isPlaying = false;
+  isFiring = false;
+  if (document.pointerLockElement) document.exitPointerLock();
+  titleEl.textContent = 'MISSION FAILED';
+  descEl.textContent = `到達ウェーブ: WAVE ${wave} / 最終スコア: ${score}`;
+  document.getElementById('start-btn').textContent = 'RETRY MISSION';
+  overlay.style.display = 'flex';
+}
+
+function resetGame() {
+  hp = maxHp;
+  stamina = maxStamina;
+  score = 0;
+  wave = 1;
+  isGameOver = false;
+  isReloading = false;
+  statusMsgEl.textContent = '';
+  weapons.rifle.ammo = weapons.rifle.maxAmmo;
+  weapons.shotgun.ammo = weapons.shotgun.maxAmmo;
+  switchWeapon('rifle');
+
+  playerPos.set(0, 1.7, 0);
+  playerVel.set(0, 0, 0);
+  camera.rotation.set(0, 0, 0);
+
+  [...bullets, ...enemyBullets, ...enemies, ...particles, ...pickups].forEach(obj => scene.remove(obj));
+  bullets.length = 0;
+  enemyBullets.length = 0;
+  enemies.length = 0;
+  particles.length = 0;
+  pickups.length = 0;
+
+  titleEl.textContent = '3D PVE TACTICAL v4';
+  descEl.textContent = 'リアルな戦術訓練施設でエンドレスウェーブを攻略せよ';
+  document.getElementById('start-btn').textContent = 'START MISSION';
+  spawnWave(wave);
+}
+
+spawnWave(wave);
+
+// メインループ
+const clock = new THREE.Clock();
+const enemyBulletGeo = new THREE.SphereGeometry(0.16, 8, 8);
+const enemyBulletMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+
+  if (isPlaying && !isGameOver) {
+    if (dashTimer <= 0) {
+      stamina = Math.min(maxStamina, stamina + 18 * dt);
+    }
+
+    const moveVec = new THREE.Vector3();
+    if (dashTimer > 0) {
+      dashTimer -= dt;
+      moveVec.copy(dashDir).multiplyScalar(24);
+    } else {
+      const forward = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), camera.rotation.y);
+      const right = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), camera.rotation.y);
+      const input = new THREE.Vector3();
+      if (keys['KeyW'] || keys['ArrowUp']) input.add(forward);
+      if (keys['KeyS'] || keys['ArrowDown']) input.sub(forward);
+      if (keys['KeyD'] || keys['ArrowRight']) input.add(right);
+      if (keys['KeyA'] || keys['ArrowLeft']) input.sub(right);
+      if (Math.abs(joyInput.x) > 0.05 || Math.abs(joyInput.y) > 0.05) {
+        input.addScaledVector(forward, -joyInput.y);
+        input.addScaledVector(right, joyInput.x);
+      }
+      if (input.lengthSq() > 0) {
+        input.normalize().multiplyScalar(8.5);
+        moveVec.copy(input);
+      }
+    }
+
+    playerPos.x += moveVec.x * dt;
+    playerPos.x = Math.max(-ARENA_LIMIT, Math.min(ARENA_LIMIT, playerPos.x));
+    for (const obs of obstacles) {
+      if (playerPos.y - 1.7 < obs.box.max.y && playerPos.y + 0.2 > obs.box.min.y) {
+        const halfW = obs.w / 2 + 0.55;
+        const halfD = obs.d / 2 + 0.55;
+        if (Math.abs(playerPos.x - obs.x) < halfW && Math.abs(playerPos.z - obs.z) < halfD) {
+          playerPos.x -= moveVec.x * dt;
+          break;
+        }
+      }
+    }
+
+    playerPos.z += moveVec.z * dt;
+    playerPos.z = Math.max(-ARENA_LIMIT, Math.min(ARENA_LIMIT, playerPos.z));
+    for (const obs of obstacles) {
+      if (playerPos.y - 1.7 < obs.box.max.y && playerPos.y + 0.2 > obs.box.min.y) {
+        const halfW = obs.w / 2 + 0.55;
+        const halfD = obs.d / 2 + 0.55;
+        if (Math.abs(playerPos.x - obs.x) < halfW && Math.abs(playerPos.z - obs.z) < halfD) {
+          playerPos.z -= moveVec.z * dt;
+          break;
+        }
+      }
+    }
+
+    playerVel.y -= 22 * dt;
+    playerPos.y += playerVel.y * dt;
+    if (playerPos.y <= 1.7) {
+      playerPos.y = 1.7;
+      playerVel.y = 0;
+      canJump = true;
+    }
+
+    camera.position.copy(playerPos);
+
+    const baseZ = -0.42;
+    gunGroup.position.z += (baseZ - gunGroup.position.z) * Math.min(1, dt * 16);
+
+    if (fireCooldown > 0) fireCooldown -= dt;
+    if (isFiring && fireCooldown <= 0) shoot();
+
+    // プレイヤー弾の更新
+    for (let i = bullets.length - 1; i >= 0; i--) {
+      const b = bullets[i];
+      b.userData.life -= dt;
+      b.position.addScaledVector(b.userData.vel, dt);
+
+      let hit = false;
+
+      // 爆発樽ヒット判定
+      for (let k = barrels.length - 1; k >= 0; k--) {
+        const br = barrels[k];
+        if (b.position.distanceTo(br.mesh.position) < 1.0) {
+          br.hp -= b.userData.dmg;
+          spawnParticles(b.position, 0xfb923c, 6, 0.8, 'spark');
+          showHitmarker(false);
+          hit = true;
+          if (br.hp <= 0) {
+            const expPos = br.mesh.position.clone();
+            scene.remove(br.mesh);
+            barrels.splice(k, 1);
+            triggerExplosion(expPos, 7.5, 8.0, 28);
+          }
+          break;
+        }
+      }
+
+      // 敵ヒット判定
+      if (!hit) {
+        for (let j = enemies.length - 1; j >= 0; j--) {
+          const e = enemies[j];
+          const sc = e.userData.scale;
+          const headCenter = e.position.clone().add(new THREE.Vector3(0, 1.85 * sc, 0));
+          const bodyCenter = e.position.clone().add(new THREE.Vector3(0, 0.95 * sc, 0));
+          const isHeadshot = b.position.distanceTo(headCenter) < 0.55 * sc;
+          const isBodyshot = b.position.distanceTo(bodyCenter) < 1.15 * sc;
+          if (isHeadshot || isBodyshot) {
+            const dmg = b.userData.dmg * (isHeadshot ? 2.0 : 1.0);
+            showHitmarker(isHeadshot);
+            spawnParticles(b.position, isHeadshot ? 0xfde047 : e.userData.color, 5, 0.7, 'spark');
+            damageEnemy(j, dmg, isHeadshot, 'normal');
+            hit = true;
+            break;
+          }
+        }
+      }
+
+      // コンクリート・壁着弾（火花＋粉塵煙）
+      if (!hit) {
+        for (const obs of obstacles) {
+          if (obs.box.containsPoint(b.position)) {
+            spawnParticles(b.position, 0xfef08a, 5, 0.65, 'spark');
+            spawnParticles(b.position, 0x94a3b8, 2, 0.35, 'smoke');
+            hit = true;
+            break;
+          }
+        }
+      }
+
+      if (hit || b.userData.life <= 0) {
+        scene.remove(b);
+        bullets.splice(i, 1);
+      }
+    }
+
+    // 敵AIの更新
+    for (let j = enemies.length - 1; j >= 0; j--) {
+      const e = enemies[j];
+      const toPlayer = new THREE.Vector3(playerPos.x - e.position.x, 0, playerPos.z - e.position.z);
+      const dist = toPlayer.length();
+      if (dist > 0.01) {
+        toPlayer.normalize();
+        e.lookAt(playerPos.x, e.position.y, playerPos.z);
+
+        const desiredDist = e.userData.type === 'ranged' ? 14 : 2.2;
+        if (dist > desiredDist) {
+          const step = toPlayer.clone().multiplyScalar(e.userData.speed * dt);
+          e.position.add(step);
+          for (const obs of obstacles) {
+            if (Math.abs(obs.x) <= ARENA_LIMIT) {
+              const halfW = obs.w / 2 + 0.6 * e.userData.scale;
+              const halfD = obs.d / 2 + 0.6 * e.userData.scale;
+              if (Math.abs(e.position.x - obs.x) < halfW && Math.abs(e.position.z - obs.z) < halfD) {
+                e.position.sub(step);
+                break;
+              }
+            }
+          }
+        }
+      }
+
+      if (e.userData.type === 'ranged' || e.userData.type === 'boss') {
+        e.userData.shootCooldown -= dt;
+        if (e.userData.shootCooldown <= 0 && dist < 38) {
+          e.userData.shootCooldown = e.userData.type === 'boss' ? 1.15 : 2.1;
+          const origin = e.position.clone().add(new THREE.Vector3(0, 1.3 * e.userData.scale, 0));
+          const aim = new THREE.Vector3().subVectors(playerPos, origin).normalize();
+          const eb = new THREE.Mesh(enemyBulletGeo, enemyBulletMat);
+          eb.position.copy(origin);
+          eb.userData = { vel: aim.multiplyScalar(19), life: 3.0, dmg: e.userData.type === 'boss' ? 14 : 9 };
+          scene.add(eb);
+          enemyBullets.push(eb);
+        }
+      }
+
+      if (dist < 1.3 * e.userData.scale && dashTimer <= 0) {
+        takeDamage(Math.round((e.userData.type === 'boss' ? 25 : 14) * dt * 4));
+      }
+    }
+
+    // 敵弾の更新
+    for (let i = enemyBullets.length - 1; i >= 0; i--) {
+      const eb = enemyBullets[i];
+      eb.userData.life -= dt;
+      eb.position.addScaledVector(eb.userData.vel, dt);
+
+      let removeEb = eb.userData.life <= 0;
+      if (!removeEb && eb.position.distanceTo(playerPos) < 0.85) {
+        if (dashTimer <= 0) takeDamage(eb.userData.dmg);
+        removeEb = true;
+      }
+      if (!removeEb) {
+        for (const obs of obstacles) {
+          if (obs.box.containsPoint(eb.position)) {
+            spawnParticles(eb.position, 0xfbbf24, 4, 0.5, 'spark');
+            removeEb = true;
+            break;
+          }
+        }
+      }
+      if (removeEb) {
+        scene.remove(eb);
+        enemyBullets.splice(i, 1);
+      }
+    }
+
+    // アイテム回収
+    for (let i = pickups.length - 1; i >= 0; i--) {
+      const item = pickups[i];
+      item.rotation.y += 2.5 * dt;
+      if (item.position.distanceTo(playerPos) < 1.8) {
+        if (item.userData.type === 'heal') {
+          hp = Math.min(maxHp, hp + 25);
+          statusMsgEl.textContent = '+25 HP';
+        } else {
+          weapons[currentWeaponKey].ammo = weapons[currentWeaponKey].maxAmmo;
+          statusMsgEl.textContent = 'AMMO FULL';
+        }
+        setTimeout(() => { if (!isReloading) statusMsgEl.textContent = ''; }, 900);
+        updateUI();
+        scene.remove(item);
+        pickups.splice(i, 1);
+      }
+    }
+
+    if (enemies.length === 0) {
+      wave++;
+      hp = Math.min(maxHp, hp + 15);
+      spawnWave(wave);
+    }
+  }
+
+  // 強化パーティクル更新（回転・膨張・フェードアウト）
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.userData.life -= dt;
+    p.userData.vel.y -= p.userData.gravity * dt;
+    p.position.addScaledVector(p.userData.vel, dt);
+    p.rotation.x += p.userData.rotVel.x * dt;
+    p.rotation.y += p.userData.rotVel.y * dt;
+
+    if (p.userData.grow > 0) {
+      p.scale.addScalar(p.userData.grow * dt);
+      p.material.opacity = Math.max(0, (p.userData.life / p.userData.maxLife) * 0.45);
+    } else if (p.position.y < 0.08) {
+      p.position.y = 0.08;
+      p.userData.vel.y *= -0.35;
+      p.userData.vel.x *= 0.7;
+      p.userData.vel.z *= 0.7;
+    }
+
+    if (p.userData.life <= 0) {
+      scene.remove(p);
+      particles.splice(i, 1);
+    }
+  }
+
+  updateDamagePopups(dt);
+  renderMinimap();
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+animate();
+</script>
+</body>
+</html>
