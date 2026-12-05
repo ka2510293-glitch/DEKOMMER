@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>3D PvE Tactical Shooter v5 - Realistic & Weapon Select</title>
+<title>3D PvE Tactical Shooter v6 - Smart AI & Detailed Weapons</title>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body {
@@ -32,7 +32,7 @@
   }
   #minimap { display: block; width: 100%; height: 100%; }
 
-  /* 武器HUD＆武器選択スロット（スマホタップ対応） */
+  /* 武器HUD＆武器選択スロット */
   #weapon-ui {
     position: absolute; top: 12px; right: 12px; color: #fff; text-align: right;
     text-shadow: 0 2px 4px rgba(0,0,0,0.85); z-index: 25; pointer-events: auto;
@@ -182,8 +182,8 @@
 </div>
 
 <div id="overlay">
-  <h1 id="title">3D PVE TACTICAL v5</h1>
-  <p id="desc">4種のタクティカル武器を使い分け、エンドレスウェーブを攻略せよ</p>
+  <h1 id="title">3D PVE TACTICAL v6</h1>
+  <p id="desc">強化された敵AIと高精度タクティカル武器でエンドレスウェーブを制圧せよ</p>
   <p style="font-size: 13px; color: #fde047;">AR: 万能 / SG: 散弾 / SMG: 高速連射 / SR: 貫通高威力スナイパー</p>
   <p id="controls-hint" style="font-size: 13px; color: #94a3b8;">PC: WASD移動 / SHIFTダッシュ / SPACEジャンプ / 1〜4武器選択 / Rリロード / 左クリック射撃</p>
   <button class="start-btn" id="start-btn">START MISSION</button>
@@ -477,7 +477,7 @@ function addBoxObstacle(x, y, z, w, h, d, isPerimeter = false) {
     scene.add(cap);
   }
 
-  obstacles.push({ mesh, box: new THREE.Box3().setFromObject(mesh), x, z, w, d });
+  obstacles.push({ mesh, box: new THREE.Box3().setFromObject(mesh), x, y, z, w, h, d, isPerimeter });
 }
 
 const covers = [
@@ -507,15 +507,19 @@ const weapons = {
     fireInterval: 0.12,
     reloadTime: 1.05,
     pellets: 1,
-    spread: 0.012,
+    spread: 0.011,
     damage: 1.25,
     critMult: 2.0,
     pierce: false,
-    bulletSpeed: 85,
+    bulletSpeed: 90,
     accentColor: 0x38bdf8,
     cssColor: '#38bdf8',
     barrelScale: 1.0,
-    scopeScale: 1.0
+    barrelThick: 1.0,
+    scopeScale: 1.0,
+    magTilt: 0.18,
+    magScaleY: 1.0,
+    hasSuppressor: false
   },
   shotgun: {
     name: '[2] COMBAT SHOTGUN',
@@ -524,15 +528,19 @@ const weapons = {
     fireInterval: 0.52,
     reloadTime: 1.35,
     pellets: 6,
-    spread: 0.085,
-    damage: 0.9,
+    spread: 0.082,
+    damage: 0.95,
     critMult: 1.75,
     pierce: false,
-    bulletSpeed: 70,
+    bulletSpeed: 74,
     accentColor: 0xfacc15,
     cssColor: '#facc15',
-    barrelScale: 0.92,
-    scopeScale: 0.6
+    barrelScale: 0.95,
+    barrelThick: 1.55,
+    scopeScale: 0.55,
+    magTilt: 0.0,
+    magScaleY: 0.55,
+    hasSuppressor: false
   },
   smg: {
     name: '[3] TACTICAL SMG',
@@ -541,15 +549,19 @@ const weapons = {
     fireInterval: 0.068,
     reloadTime: 0.85,
     pellets: 1,
-    spread: 0.026,
-    damage: 0.78,
+    spread: 0.024,
+    damage: 0.8,
     critMult: 1.85,
     pierce: false,
-    bulletSpeed: 78,
+    bulletSpeed: 82,
     accentColor: 0x4ade80,
     cssColor: '#4ade80',
-    barrelScale: 0.65,
-    scopeScale: 0.8
+    barrelScale: 0.62,
+    barrelThick: 1.1,
+    scopeScale: 0.78,
+    magTilt: -0.1,
+    magScaleY: 1.25,
+    hasSuppressor: true
   },
   sniper: {
     name: '[4] RAIL SNIPER',
@@ -558,46 +570,114 @@ const weapons = {
     fireInterval: 0.75,
     reloadTime: 1.5,
     pellets: 1,
-    spread: 0.001,
-    damage: 5.5,
+    spread: 0.0008,
+    damage: 5.8,
     critMult: 2.5,
-    pierce: true, // 敵を貫通
-    bulletSpeed: 135,
+    pierce: true,
+    bulletSpeed: 145,
     accentColor: 0xc084fc,
     cssColor: '#c084fc',
-    barrelScale: 1.55,
-    scopeScale: 1.45
+    barrelScale: 1.65,
+    barrelThick: 1.15,
+    scopeScale: 1.65,
+    magTilt: 0.05,
+    magScaleY: 0.72,
+    hasSuppressor: true
   }
 };
 let currentWeaponKey = 'rifle';
 
-// 武器モデル
+// 6. 高精細3D武器モデル（レシーバー・バレル・サプレッサー・マガジン・フォアグリップ・レール・スコープ・レーザー）
 const gunGroup = new THREE.Group();
-const gunBodyMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.22 });
-const accentMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.8 });
+const gunMetalDark = new THREE.MeshStandardMaterial({ color: 0x161d29, metalness: 0.88, roughness: 0.24 });
+const gunMetalMid = new THREE.MeshStandardMaterial({ color: 0x2d3748, metalness: 0.78, roughness: 0.32 });
+const polymerMat = new THREE.MeshStandardMaterial({ color: 0x1e242b, metalness: 0.25, roughness: 0.68 });
+const accentMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.9 });
+const lensMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
 
-const receiver = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.13, 0.48), gunBodyMat);
-const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.35, 8), gunBodyMat);
+// アッパー＆ロアレシーバー
+const upperReceiver = new THREE.Mesh(new THREE.BoxGeometry(0.084, 0.075, 0.44), gunMetalDark);
+upperReceiver.position.set(0, 0.03, -0.02);
+
+const lowerReceiver = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.065, 0.32), gunMetalMid);
+lowerReceiver.position.set(0, -0.035, 0.03);
+
+// トップピカティニーレール（刻みディテール）
+const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.016, 0.46), gunMetalMid);
+topRail.position.set(0, 0.074, -0.04);
+for (let rz = -0.24; rz <= 0.16; rz += 0.035) {
+  const notch = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.008, 0.014), gunMetalDark);
+  notch.position.set(0, 0.083, rz);
+  gunGroup.add(notch);
+}
+
+// ハンドガード＆サイド通気スリット
+const handguard = new THREE.Mesh(new THREE.BoxGeometry(0.074, 0.072, 0.24), gunMetalMid);
+handguard.position.set(0, 0.026, -0.26);
+
+// バレル＆マズル/サプレッサー
+const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.016, 0.34, 12), gunMetalDark);
 barrel.rotation.x = Math.PI / 2;
-barrel.position.set(0, 0.02, -0.35);
+barrel.position.set(0, 0.032, -0.38);
 
-const scope = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.16), gunBodyMat);
-scope.position.set(0, 0.09, -0.05);
+const muzzleDevice = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.12, 12), gunMetalDark);
+muzzleDevice.rotation.x = Math.PI / 2;
+muzzleDevice.position.set(0, 0.032, -0.56);
 
-const neonStrip = new THREE.Mesh(new THREE.BoxGeometry(0.094, 0.015, 0.3), accentMat);
-neonStrip.position.set(0, 0.03, -0.05);
+// マガジン（弾倉）
+const magazine = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.21, 0.095), polymerMat);
+magazine.position.set(0, -0.14, -0.06);
+magazine.rotation.x = 0.18;
+
+// フォアグリップ＆ピストルグリップ
+const foregrip = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.11, 0.048), polymerMat);
+foregrip.position.set(0, -0.055, -0.25);
+foregrip.rotation.x = -0.12;
+
+const pistolGrip = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.14, 0.068), polymerMat);
+pistolGrip.position.set(0, -0.11, 0.12);
+pistolGrip.rotation.x = -0.28;
+
+// スコープ＆発光レンズ
+const scopeGroup = new THREE.Group();
+const scopeBody = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.026, 0.19, 14), gunMetalDark);
+scopeBody.rotation.x = Math.PI / 2;
+const scopeMount = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.03, 0.11), gunMetalMid);
+scopeMount.position.set(0, -0.028, 0);
+const scopeLens = new THREE.Mesh(new THREE.CircleGeometry(0.023, 14), lensMat);
+scopeLens.position.set(0, 0, 0.096);
+scopeGroup.add(scopeBody, scopeMount, scopeLens);
+scopeGroup.position.set(0, 0.115, -0.02);
+
+// サイド発光ネオンライン＆レーザーモジュール
+const neonStripL = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.012, 0.28), accentMat);
+neonStripL.position.set(0, 0.035, -0.12);
+
+const laserModule = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.026, 0.08), gunMetalDark);
+laserModule.position.set(0.046, 0.028, -0.28);
+
+const laserBeam = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.002, 0.002, 18, 6),
+  new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.28 })
+);
+laserBeam.rotation.x = Math.PI / 2;
+laserBeam.position.set(0.046, 0.028, -9.3);
 
 const muzzleFlash = new THREE.Mesh(
-  new THREE.SphereGeometry(0.085, 8, 8),
+  new THREE.SphereGeometry(0.09, 8, 8),
   new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0 })
 );
-muzzleFlash.position.set(0, 0.02, -0.55);
+muzzleFlash.position.set(0, 0.032, -0.64);
 
 const muzzleLight = new THREE.PointLight(0xffedd5, 0, 9);
-muzzleLight.position.set(0, 0.05, -0.65);
+muzzleLight.position.set(0, 0.06, -0.72);
 
-gunGroup.add(receiver, barrel, scope, neonStrip, muzzleFlash, muzzleLight);
-gunGroup.position.set(0.26, -0.24, -0.42);
+gunGroup.add(
+  upperReceiver, lowerReceiver, topRail, handguard, barrel, muzzleDevice,
+  magazine, foregrip, pistolGrip, scopeGroup, neonStripL, laserModule,
+  laserBeam, muzzleFlash, muzzleLight
+);
+gunGroup.position.set(0.25, -0.23, -0.40);
 camera.add(gunGroup);
 scene.add(camera);
 
@@ -619,6 +699,7 @@ let bannerTimer = null;
 let fireCooldown = 0;
 let isFiring = false;
 let dashTimer = 0;
+let weaponBobTime = 0;
 const dashDir = new THREE.Vector3();
 
 const playerPos = new THREE.Vector3(0, 1.7, 0);
@@ -679,13 +760,25 @@ function switchWeapon(key) {
   const w = weapons[currentWeaponKey];
   accentMat.color.setHex(w.accentColor);
   accentMat.emissive.setHex(w.accentColor);
+  lensMat.color.setHex(w.accentColor);
+  laserBeam.material.color.setHex(w.accentColor);
 
-  // 武器ごとの見た目変化
-  barrel.scale.set(1, w.barrelScale, 1);
-  barrel.position.z = -0.18 - 0.17 * w.barrelScale;
-  scope.scale.set(1, w.scopeScale, w.scopeScale);
-  muzzleFlash.position.z = -0.22 - 0.34 * w.barrelScale;
-  gunGroup.scale.setScalar(key === 'shotgun' ? 1.12 : (key === 'smg' ? 0.92 : 1.0));
+  // 武器ごとの3Dパーツ形状切り替え
+  barrel.scale.set(w.barrelThick, w.barrelScale, w.barrelThick);
+  const barrelTipZ = -0.22 - 0.34 * w.barrelScale;
+  barrel.position.z = -0.22 - 0.17 * w.barrelScale;
+
+  muzzleDevice.visible = w.hasSuppressor || key === 'sniper';
+  muzzleDevice.scale.set(key === 'sniper' ? 1.25 : 1.0, key === 'sniper' ? 1.3 : 1.0, key === 'sniper' ? 1.25 : 1.0);
+  muzzleDevice.position.z = barrelTipZ - 0.05;
+
+  scopeGroup.scale.set(w.scopeScale, w.scopeScale, w.scopeScale);
+  magazine.scale.set(1, w.magScaleY, 1);
+  magazine.rotation.x = w.magTilt;
+  magazine.position.y = -0.05 - 0.09 * w.magScaleY;
+
+  muzzleFlash.position.z = barrelTipZ - (muzzleDevice.visible ? 0.13 : 0.04);
+  gunGroup.scale.setScalar(key === 'shotgun' ? 1.08 : (key === 'smg' ? 0.92 : 1.0));
 
   slotElements.forEach(el => {
     el.classList.toggle('active', el.dataset.weapon === key);
@@ -693,7 +786,6 @@ function switchWeapon(key) {
   updateUI();
 }
 
-// スマホ＆PCの両方で武器スロットをタップ・クリック選択可能に
 slotElements.forEach(el => {
   const selectHandler = (e) => {
     e.preventDefault();
@@ -808,7 +900,7 @@ function renderMinimap() {
 
   minimapCtx.fillStyle = 'rgba(100, 116, 139, 0.65)';
   for (const obs of obstacles) {
-    if (Math.abs(obs.x) > ARENA_LIMIT) continue;
+    if (obs.isPerimeter) continue;
     minimapCtx.fillRect(
       (obs.x - obs.w / 2) * scale,
       (obs.z - obs.d / 2) * scale,
@@ -1057,17 +1149,19 @@ function startReload() {
   isReloading = true;
   statusMsgEl.textContent = 'RELOADING...';
   gunGroup.rotation.x = 0.55;
+  gunGroup.rotation.z = -0.25;
   clearTimeout(reloadTimer);
   reloadTimer = setTimeout(() => {
     w.ammo = w.maxAmmo;
     isReloading = false;
     statusMsgEl.textContent = '';
     gunGroup.rotation.x = 0;
+    gunGroup.rotation.z = 0;
     updateUI();
   }, w.reloadTime * 1000);
 }
 
-// 強化パーティクルシステム
+// パーティクルシステム
 const sparkGeo = new THREE.BoxGeometry(0.08, 0.08, 0.24);
 const debrisGeo = new THREE.DodecahedronGeometry(0.14, 0);
 const smokeGeo = new THREE.SphereGeometry(0.28, 6, 6);
@@ -1121,8 +1215,7 @@ function spawnParticles(pos, color, count = 8, speedScale = 1, mode = 'spark') {
       life,
       maxLife: life,
       gravity,
-      grow,
-      mode
+      grow
     };
     scene.add(p);
     particles.push(p);
@@ -1153,9 +1246,11 @@ function shoot() {
       dir.normalize();
     }
     const bullet = new THREE.Mesh(bulletGeo, bulletMat);
-    if (w.pierce) bullet.scale.set(1.3, 1.3, 3.2);
-    bullet.position.copy(camera.position).addScaledVector(dir, 0.75);
+    if (w.pierce) bullet.scale.set(1.3, 1.3, 3.6);
+    const startPos = camera.position.clone().addScaledVector(dir, 0.7);
+    bullet.position.copy(startPos);
     bullet.userData = {
+      prevPos: startPos.clone(),
       vel: dir.multiplyScalar(w.bulletSpeed),
       life: 1.2,
       dmg: w.damage,
@@ -1171,7 +1266,10 @@ function shoot() {
   const ejectPos = camera.position.clone().addScaledVector(rightVec, 0.35).add(new THREE.Vector3(0, -0.2, 0));
   spawnParticles(ejectPos, 0xf59e0b, 1, 0.25, 'spark');
 
-  gunGroup.position.z = currentWeaponKey === 'sniper' ? -0.22 : (currentWeaponKey === 'shotgun' ? -0.28 : -0.35);
+  // リコイル跳ね上がり演出
+  gunGroup.position.z = currentWeaponKey === 'sniper' ? -0.20 : (currentWeaponKey === 'shotgun' ? -0.26 : -0.33);
+  gunGroup.rotation.x = currentWeaponKey === 'sniper' ? 0.14 : (currentWeaponKey === 'shotgun' ? 0.11 : 0.04);
+
   muzzleFlash.material.opacity = 0.95;
   muzzleLight.intensity = 6;
   clearTimeout(muzzleTimer);
@@ -1183,12 +1281,36 @@ function shoot() {
   if (w.ammo === 0) startReload();
 }
 
+// 線分と点の最短距離（高速弾すり抜け防止）
+const segAB = new THREE.Vector3();
+const segAC = new THREE.Vector3();
+const closestPt = new THREE.Vector3();
+function distSegmentToPoint(a, b, p) {
+  segAB.subVectors(b, a);
+  segAC.subVectors(p, a);
+  const lenSq = segAB.lengthSq();
+  const t = lenSq > 0 ? Math.max(0, Math.min(1, segAC.dot(segAB) / lenSq)) : 0;
+  closestPt.copy(a).addScaledVector(segAB, t);
+  return closestPt.distanceTo(p);
+}
+
 function damageEnemy(index, dmg, isCrit = false, popupType = 'normal') {
   const e = enemies[index];
   if (!e) return;
   e.userData.hp -= dmg;
+  e.userData.flashTimer = 0.1;
+  e.userData.torsoMat.emissive.setHex(0xffffff);
+  e.userData.torsoMat.emissiveIntensity = 0.85;
+
+  // 頭上HPバーの更新
+  const ratio = Math.max(0, e.userData.hp / e.userData.maxHp);
+  e.userData.hpFill.visible = true;
+  e.userData.hpBg.visible = true;
+  e.userData.hpFill.scale.x = Math.max(0.001, ratio);
+  e.userData.hpFill.position.x = -(1 - ratio) * 0.55 * e.userData.scale;
+
   spawnDamagePopup(
-    e.position.clone().add(new THREE.Vector3(0, e.userData.scale * 1.4, 0)),
+    e.position.clone().add(new THREE.Vector3(0, e.userData.scale * 1.5, 0)),
     dmg,
     popupType === 'exp' ? 'exp' : (isCrit ? 'crit' : 'normal')
   );
@@ -1253,7 +1375,7 @@ function spawnBarrels() {
 }
 
 function spawnPickup(pos) {
-  if (Math.random() > 0.35) return;
+  if (Math.random() > 0.38) return;
   const isAmmo = Math.random() < 0.45;
   const item = new THREE.Mesh(
     new THREE.OctahedronGeometry(0.45),
@@ -1271,7 +1393,7 @@ function spawnPickup(pos) {
   pickups.push(item);
 }
 
-// 敵生成
+// 7. 敵生成（バイザー・肩アーマー・頭上HPバー付き）
 function createEnemy(type) {
   const group = new THREE.Group();
   const isRanged = type === 'ranged';
@@ -1281,42 +1403,80 @@ function createEnemy(type) {
   const bodyColor = isBoss ? 0xd946ef : (isTank ? 0x9333ea : (isRanged ? 0xf59e0b : 0xef4444));
   const scale = isBoss ? 2.2 : (isTank ? 1.35 : 1.0);
 
-  const torso = new THREE.Mesh(
-    new THREE.BoxGeometry(1.0 * scale, 1.5 * scale, 0.7 * scale),
-    new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.4, metalness: 0.35 })
-  );
+  const torsoMat = new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.4, metalness: 0.35 });
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(1.0 * scale, 1.45 * scale, 0.68 * scale), torsoMat);
   torso.position.y = 0.75 * scale;
   torso.castShadow = true;
   torso.receiveShadow = true;
 
   const head = new THREE.Mesh(
-    new THREE.BoxGeometry(0.6 * scale, 0.6 * scale, 0.6 * scale),
-    new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: bodyColor, emissiveIntensity: 0.45, roughness: 0.3 })
+    new THREE.BoxGeometry(0.58 * scale, 0.58 * scale, 0.58 * scale),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.3, metalness: 0.6 })
   );
-  head.position.y = 1.85 * scale;
+  head.position.y = 1.82 * scale;
   head.castShadow = true;
-  head.userData.isHead = true;
 
-  group.add(torso, head);
+  // 発光バイザー（敵の向きが一目で分かる）
+  const visor = new THREE.Mesh(
+    new THREE.BoxGeometry(0.48 * scale, 0.16 * scale, 0.08 * scale),
+    new THREE.MeshBasicMaterial({ color: bodyColor })
+  );
+  visor.position.set(0, 1.84 * scale, 0.28 * scale);
 
-  let x, z;
-  do {
-    x = (Math.random() - 0.5) * (ARENA_LIMIT * 1.8);
-    z = (Math.random() - 0.5) * (ARENA_LIMIT * 1.8);
-  } while (Math.hypot(x - playerPos.x, z - playerPos.z) < 16);
+  // 頭上HPバー
+  const hpBg = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.15 * scale, 0.14 * scale),
+    new THREE.MeshBasicMaterial({ color: 0x0f172a, side: THREE.DoubleSide })
+  );
+  hpBg.position.y = 2.35 * scale;
+  hpBg.visible = false;
+
+  const hpFill = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.1 * scale, 0.1 * scale),
+    new THREE.MeshBasicMaterial({ color: bodyColor, side: THREE.DoubleSide })
+  );
+  hpFill.position.set(0, 2.35 * scale, 0.01);
+  hpFill.visible = false;
+
+  group.add(torso, head, visor, hpBg, hpFill);
+
+  // 障害物と重ならない安全なスポーン座標を選定
+  let x = 0, z = 0;
+  for (let attempt = 0; attempt < 25; attempt++) {
+    x = (Math.random() - 0.5) * (ARENA_LIMIT * 1.75);
+    z = (Math.random() - 0.5) * (ARENA_LIMIT * 1.75);
+    if (Math.hypot(x - playerPos.x, z - playerPos.z) < 16) continue;
+    let blocked = false;
+    for (const obs of obstacles) {
+      if (Math.abs(x - obs.x) < obs.w / 2 + 1.2 * scale && Math.abs(z - obs.z) < obs.d / 2 + 1.2 * scale) {
+        blocked = true;
+        break;
+      }
+    }
+    if (!blocked) break;
+  }
 
   group.position.set(x, 0, z);
   const waveScale = 1 + (wave - 1) * 0.18;
   const baseHp = isBoss ? 28 : (isTank ? 7.5 : (isRanged ? 2.8 : 3.2));
-  const speed = isBoss ? 4.2 : (isTank ? 3.4 : (isRanged ? 4.6 : 6.2));
+  const speed = isBoss ? 4.3 : (isTank ? 3.5 : (isRanged ? 4.8 : 6.4));
+  const totalHp = baseHp * waveScale;
 
   group.userData = {
     type,
     color: bodyColor,
     scale,
-    hp: baseHp * waveScale,
+    hp: totalHp,
+    maxHp: totalHp,
     speed: speed * Math.min(1.45, 1 + (wave - 1) * 0.04),
-    shootCooldown: 1.2 + Math.random() * 1.2
+    shootCooldown: 1.2 + Math.random() * 1.2,
+    strafeDir: Math.random() < 0.5 ? 1 : -1,
+    strafeTimer: 1.5 + Math.random() * 2.0,
+    attackCooldown: 0,
+    flashTimer: 0,
+    torsoMat,
+    hpBg,
+    hpFill
   };
 
   scene.add(group);
@@ -1353,14 +1513,20 @@ function gameOver() {
 }
 
 function resetGame() {
+  clearTimeout(reloadTimer);
   hp = maxHp;
   stamina = maxStamina;
   score = 0;
   wave = 1;
   isGameOver = false;
   isReloading = false;
+  dashTimer = 0;
+  fireCooldown = 0;
   statusMsgEl.textContent = '';
+  gunGroup.rotation.set(0, 0, 0);
+
   weaponOrder.forEach(k => { weapons[k].ammo = weapons[k].maxAmmo; });
+  currentWeaponKey = '';
   switchWeapon('rifle');
 
   playerPos.set(0, 1.7, 0);
@@ -1374,13 +1540,28 @@ function resetGame() {
   particles.length = 0;
   pickups.length = 0;
 
-  titleEl.textContent = '3D PVE TACTICAL v5';
-  descEl.textContent = '4種のタクティカル武器を使い分け、エンドレスウェーブを攻略せよ';
+  damagePopups.forEach(p => p.el.remove());
+  damagePopups.length = 0;
+
+  titleEl.textContent = '3D PVE TACTICAL v6';
+  descEl.textContent = '強化された敵AIと高精度タクティカル武器でエンドレスウェーブを制圧せよ';
   document.getElementById('start-btn').textContent = 'START MISSION';
   spawnWave(wave);
 }
 
 spawnWave(wave);
+
+// 敵用：障害物衝突チェック関数
+function isEnemyBlocked(nx, nz, radius) {
+  if (Math.abs(nx) > ARENA_LIMIT - radius || Math.abs(nz) > ARENA_LIMIT - radius) return true;
+  for (const obs of obstacles) {
+    if (obs.isPerimeter) continue;
+    if (Math.abs(nx - obs.x) < obs.w / 2 + radius && Math.abs(nz - obs.z) < obs.d / 2 + radius) {
+      return true;
+    }
+  }
+  return false;
+}
 
 // メインループ
 const clock = new THREE.Clock();
@@ -1418,10 +1599,11 @@ function animate() {
       }
     }
 
+    // X移動と障害物判定
     playerPos.x += moveVec.x * dt;
     playerPos.x = Math.max(-ARENA_LIMIT, Math.min(ARENA_LIMIT, playerPos.x));
     for (const obs of obstacles) {
-      if (playerPos.y - 1.7 < obs.box.max.y && playerPos.y + 0.2 > obs.box.min.y) {
+      if (playerPos.y - 1.65 < obs.box.max.y && playerPos.y + 0.15 > obs.box.min.y) {
         const halfW = obs.w / 2 + 0.55;
         const halfD = obs.d / 2 + 0.55;
         if (Math.abs(playerPos.x - obs.x) < halfW && Math.abs(playerPos.z - obs.z) < halfD) {
@@ -1431,10 +1613,11 @@ function animate() {
       }
     }
 
+    // Z移動と障害物判定
     playerPos.z += moveVec.z * dt;
     playerPos.z = Math.max(-ARENA_LIMIT, Math.min(ARENA_LIMIT, playerPos.z));
     for (const obs of obstacles) {
-      if (playerPos.y - 1.7 < obs.box.max.y && playerPos.y + 0.2 > obs.box.min.y) {
+      if (playerPos.y - 1.65 < obs.box.max.y && playerPos.y + 0.15 > obs.box.min.y) {
         const halfW = obs.w / 2 + 0.55;
         const halfD = obs.d / 2 + 0.55;
         if (Math.abs(playerPos.x - obs.x) < halfW && Math.abs(playerPos.z - obs.z) < halfD) {
@@ -1444,26 +1627,52 @@ function animate() {
       }
     }
 
+    // 重力・ジャンプ・遮蔽物の上への着地対応
     playerVel.y -= 22 * dt;
     playerPos.y += playerVel.y * dt;
-    if (playerPos.y <= 1.7) {
-      playerPos.y = 1.7;
+    let groundHeight = 1.7;
+    for (const obs of obstacles) {
+      if (obs.isPerimeter) continue;
+      if (Math.abs(playerPos.x - obs.x) < obs.w / 2 + 0.45 && Math.abs(playerPos.z - obs.z) < obs.d / 2 + 0.45) {
+        const topY = obs.box.max.y + 1.7;
+        if (playerPos.y >= topY - 0.35 && playerVel.y <= 0) {
+          groundHeight = Math.max(groundHeight, topY);
+        }
+      }
+    }
+    if (playerPos.y <= groundHeight) {
+      playerPos.y = groundHeight;
       playerVel.y = 0;
       canJump = true;
     }
 
     camera.position.copy(playerPos);
 
-    const baseZ = -0.42;
-    gunGroup.position.z += (baseZ - gunGroup.position.z) * Math.min(1, dt * 16);
+    // 歩行時の武器揺れ（ボビング）＆リコイル復帰
+    const horizSpeed = Math.hypot(moveVec.x, moveVec.z);
+    if (horizSpeed > 0.5 && canJump) {
+      weaponBobTime += dt * 11;
+    } else {
+      weaponBobTime = 0;
+    }
+    const targetX = 0.25 + Math.cos(weaponBobTime * 0.5) * 0.008;
+    const targetY = -0.23 + Math.abs(Math.sin(weaponBobTime)) * 0.009;
+    const targetZ = -0.40;
+    gunGroup.position.x += (targetX - gunGroup.position.x) * Math.min(1, dt * 14);
+    gunGroup.position.y += (targetY - gunGroup.position.y) * Math.min(1, dt * 14);
+    gunGroup.position.z += (targetZ - gunGroup.position.z) * Math.min(1, dt * 16);
+    if (!isReloading) {
+      gunGroup.rotation.x += (0 - gunGroup.rotation.x) * Math.min(1, dt * 14);
+    }
 
     if (fireCooldown > 0) fireCooldown -= dt;
     if (isFiring && fireCooldown <= 0) shoot();
 
-    // プレイヤー弾の更新
+    // プレイヤー弾の更新（線分判定で高速弾すり抜け防止）
     for (let i = bullets.length - 1; i >= 0; i--) {
       const b = bullets[i];
       b.userData.life -= dt;
+      b.userData.prevPos.copy(b.position);
       b.position.addScaledVector(b.userData.vel, dt);
 
       let hit = false;
@@ -1471,7 +1680,7 @@ function animate() {
       // 爆発樽ヒット判定
       for (let k = barrels.length - 1; k >= 0; k--) {
         const br = barrels[k];
-        if (b.position.distanceTo(br.mesh.position) < 1.0) {
+        if (distSegmentToPoint(b.userData.prevPos, b.position, br.mesh.position) < 0.95) {
           br.hp -= b.userData.dmg;
           spawnParticles(b.position, 0xfb923c, 6, 0.8, 'spark');
           showHitmarker(false);
@@ -1486,16 +1695,16 @@ function animate() {
         }
       }
 
-      // 敵ヒット判定（レールスナイパーは貫通対応）
+      // 敵ヒット判定
       if (!hit) {
         for (let j = enemies.length - 1; j >= 0; j--) {
           const e = enemies[j];
           if (b.userData.hitIds.has(e.uuid)) continue;
           const sc = e.userData.scale;
-          const headCenter = e.position.clone().add(new THREE.Vector3(0, 1.85 * sc, 0));
-          const bodyCenter = e.position.clone().add(new THREE.Vector3(0, 0.95 * sc, 0));
-          const isHeadshot = b.position.distanceTo(headCenter) < 0.55 * sc;
-          const isBodyshot = b.position.distanceTo(bodyCenter) < 1.15 * sc;
+          const headCenter = e.position.clone().add(new THREE.Vector3(0, 1.82 * sc, 0));
+          const bodyCenter = e.position.clone().add(new THREE.Vector3(0, 0.92 * sc, 0));
+          const isHeadshot = distSegmentToPoint(b.userData.prevPos, b.position, headCenter) < 0.55 * sc;
+          const isBodyshot = distSegmentToPoint(b.userData.prevPos, b.position, bodyCenter) < 1.05 * sc;
           if (isHeadshot || isBodyshot) {
             b.userData.hitIds.add(e.uuid);
             const dmg = b.userData.dmg * (isHeadshot ? b.userData.critMult : 1.0);
@@ -1528,48 +1737,109 @@ function animate() {
       }
     }
 
-    // 敵AIの更新
+    // 敵AIの更新（障害物回避ステアリング・戦術横移動・敵同士の分離・3WAYボス弾）
     for (let j = enemies.length - 1; j >= 0; j--) {
       const e = enemies[j];
+      const u = e.userData;
+
+      // 被弾フラッシュ戻し
+      if (u.flashTimer > 0) {
+        u.flashTimer -= dt;
+        if (u.flashTimer <= 0) {
+          u.torsoMat.emissive.setHex(0x000000);
+          u.torsoMat.emissiveIntensity = 0;
+        }
+      }
+      if (u.hpBg.visible) {
+        u.hpBg.lookAt(camera.position);
+        u.hpFill.lookAt(camera.position);
+      }
+
       const toPlayer = new THREE.Vector3(playerPos.x - e.position.x, 0, playerPos.z - e.position.z);
       const dist = toPlayer.length();
       if (dist > 0.01) {
         toPlayer.normalize();
         e.lookAt(playerPos.x, e.position.y, playerPos.z);
 
-        const desiredDist = e.userData.type === 'ranged' ? 14 : 2.2;
-        if (dist > desiredDist) {
-          const step = toPlayer.clone().multiplyScalar(e.userData.speed * dt);
-          e.position.add(step);
-          for (const obs of obstacles) {
-            if (Math.abs(obs.x) <= ARENA_LIMIT) {
-              const halfW = obs.w / 2 + 0.6 * e.userData.scale;
-              const halfD = obs.d / 2 + 0.6 * e.userData.scale;
-              if (Math.abs(e.position.x - obs.x) < halfW && Math.abs(e.position.z - obs.z) < halfD) {
-                e.position.sub(step);
-                break;
-              }
+        // 戦術ストレイフ（横移動）方向更新
+        u.strafeTimer -= dt;
+        if (u.strafeTimer <= 0) {
+          u.strafeDir *= -1;
+          u.strafeTimer = 1.2 + Math.random() * 1.8;
+        }
+        const sideVec = new THREE.Vector3(-toPlayer.z, 0, toPlayer.x).multiplyScalar(u.strafeDir);
+
+        const moveIntent = new THREE.Vector3();
+        if (u.type === 'ranged') {
+          if (dist > 16) moveIntent.add(toPlayer);
+          else if (dist < 10) moveIntent.sub(toPlayer);
+          moveIntent.addScaledVector(sideVec, 0.75);
+        } else {
+          if (dist > 1.9 * u.scale) {
+            moveIntent.add(toPlayer);
+            if (u.type === 'rusher' && dist < 18) {
+              moveIntent.addScaledVector(sideVec, 0.45);
+            }
+          }
+        }
+
+        // 他の敵と重ならないための分離ベクトル
+        for (let k = 0; k < enemies.length; k++) {
+          if (j === k) continue;
+          const other = enemies[k];
+          const diff = new THREE.Vector3().subVectors(e.position, other.position);
+          diff.y = 0;
+          const d = diff.length();
+          const minSep = 1.3 * (u.scale + other.userData.scale) * 0.5;
+          if (d > 0.001 && d < minSep) {
+            moveIntent.addScaledVector(diff.normalize(), (minSep - d) * 2.5);
+          }
+        }
+
+        if (moveIntent.lengthSq() > 0.001) {
+          moveIntent.normalize();
+          const radius = 0.62 * u.scale;
+          const stepLen = u.speed * dt;
+
+          // 障害物回避ステアリング（正面が塞がっていたら左右斜め方向を試す）
+          const angles = [0, 0.55, -0.55, 1.1, -1.1, 1.57, -1.57];
+          for (const ang of angles) {
+            const tryDir = moveIntent.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), ang);
+            const nx = e.position.x + tryDir.x * stepLen;
+            const nz = e.position.z + tryDir.z * stepLen;
+            if (!isEnemyBlocked(nx, nz, radius)) {
+              e.position.x = nx;
+              e.position.z = nz;
+              break;
             }
           }
         }
       }
 
-      if (e.userData.type === 'ranged' || e.userData.type === 'boss') {
-        e.userData.shootCooldown -= dt;
-        if (e.userData.shootCooldown <= 0 && dist < 38) {
-          e.userData.shootCooldown = e.userData.type === 'boss' ? 1.15 : 2.1;
-          const origin = e.position.clone().add(new THREE.Vector3(0, 1.3 * e.userData.scale, 0));
-          const aim = new THREE.Vector3().subVectors(playerPos, origin).normalize();
-          const eb = new THREE.Mesh(enemyBulletGeo, enemyBulletMat);
-          eb.position.copy(origin);
-          eb.userData = { vel: aim.multiplyScalar(19), life: 3.0, dmg: e.userData.type === 'boss' ? 14 : 9 };
-          scene.add(eb);
-          enemyBullets.push(eb);
+      // 遠距離・ボス敵の射撃
+      if (u.type === 'ranged' || u.type === 'boss') {
+        u.shootCooldown -= dt;
+        if (u.shootCooldown <= 0 && dist < 40) {
+          u.shootCooldown = u.type === 'boss' ? 1.25 : 2.0;
+          const origin = e.position.clone().add(new THREE.Vector3(0, 1.3 * u.scale, 0));
+          const baseAim = new THREE.Vector3().subVectors(playerPos, origin).normalize();
+          const spreadAngles = u.type === 'boss' ? [-0.14, 0, 0.14] : [0];
+          for (const sa of spreadAngles) {
+            const aim = baseAim.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), sa);
+            const eb = new THREE.Mesh(enemyBulletGeo, enemyBulletMat);
+            eb.position.copy(origin);
+            eb.userData = { vel: aim.multiplyScalar(20), life: 3.0, dmg: u.type === 'boss' ? 13 : 9 };
+            scene.add(eb);
+            enemyBullets.push(eb);
+          }
         }
       }
 
-      if (dist < 1.3 * e.userData.scale && dashTimer <= 0) {
-        takeDamage(Math.round((e.userData.type === 'boss' ? 25 : 14) * dt * 4));
+      // 近接攻撃（クールダウン制の明確な攻撃）
+      if (u.attackCooldown > 0) u.attackCooldown -= dt;
+      if (dist < 1.85 * u.scale && u.attackCooldown <= 0 && dashTimer <= 0) {
+        u.attackCooldown = 0.85;
+        takeDamage(u.type === 'boss' ? 22 : (u.type === 'tank' ? 16 : 11));
       }
     }
 
@@ -1599,7 +1869,7 @@ function animate() {
       }
     }
 
-    // アイテム回収（全武器の弾薬を補充）
+    // アイテム回収
     for (let i = pickups.length - 1; i >= 0; i--) {
       const item = pickups[i];
       item.rotation.y += 2.5 * dt;
@@ -1625,7 +1895,7 @@ function animate() {
     }
   }
 
-  // 強化パーティクル更新
+  // パーティクル更新
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
     p.userData.life -= dt;
